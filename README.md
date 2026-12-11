@@ -56,6 +56,7 @@ This repository standardizes what must be shared for its artifacts to compose. I
 | `build/` | the checks and the generators |
 | `manifests/` | capability, network and build-provenance declarations |
 | `android/` | the Trusted Web Activity wrapper |
+| `native/` | the native Atlas starfield (Rust, Bevy): `atlas-core` (kernel format, deterministic layout, zoom rules) and `atlas` (the GPU app), a Nix flake, fonts and an invented fixture kernel; its checks are `cargo test`, outside the node suite (`native/README.md`) |
 | `trellis/` | governing trellis, design axioms, sorry and status ledgers, stage manifest, parameters register, exclusion reservoir |
 | `docs/` | specification, architectural reading, status report, invitation, blast radius |
 

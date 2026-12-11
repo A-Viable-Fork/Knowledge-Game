@@ -36,6 +36,7 @@ The checks need the submodule (`git clone --recurse-submodules`, README.md) and 
 - `communities/`: founded communities (`epistack-competition/`, `the-registry/`, each self-contained with its own vendor copy and check) and `rooms/` cards.
 - `app/`: the app entry, styles, icons and snapshot fixtures. `index.html` at the root is the human entrance; `sw.js` is the service worker.
 - `build/`: the checks and the generators. `manifests/`: capability, network and build-provenance declarations. `android/`: the TWA wrapper.
+- `native/`: the native Atlas starfield, a Cargo workspace on Bevy: `crates/atlas-core/` (kernel format, deterministic layout, zoom rules, lenses; no engine dependency) and `crates/atlas/` (the app); `flake.nix` for NixOS; `assets/` holds the fonts (OFL) and the invented fixture kernel. Its checks are `cargo test` and the `--screenshot` run (native/README.md); the node suite does not read Rust files.
 - `trellis/`: governing trellis, design axioms, sorry ledger, status ledger, stage manifest, parameters register, exclusion reservoir. `docs/`: specification, architectural reading, status report, invitation, blast radius.
 
 ## Rules stated in this repository
