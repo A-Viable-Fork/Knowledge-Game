@@ -122,11 +122,14 @@ fn main() {
     let _ = Step::Zoom(0.0);
     let unattended = capture.is_some();
 
+    // A capture renders at scale 1 so its pixels match --size; an interactive window keeps the
+    // desktop's scale factor (an override, once given, is taken as the scale itself).
+    let resolution = if unattended { WindowResolution::new(w, h).with_scale_factor_override(1.0) } else { WindowResolution::new(w, h) };
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
             title: "Atlas".into(),
-            resolution: WindowResolution::new(w, h).with_scale_factor_override(if unattended { 1.0 } else { -1.0 }),
+            resolution,
             present_mode: if unattended { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync },
             ..default()
         }),
