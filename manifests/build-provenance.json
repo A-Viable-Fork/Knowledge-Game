@@ -1,13 +1,13 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "d421084a649027f7ce3ff0224e026ae575c10ef6",
+  "source_commit": "d975756c4019d78729bd741681b05fb40721ca5c",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "d9ae761fb01d45c9b05140446de1763e7f3b4786c4d37ce4fbc5213d33d9b7d2",
+  "artifact_hash": "4d335d11009a468e450857be1b3caee720a7f6cda78480def4546f70b294940a",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
@@ -54,8 +54,8 @@
     "api/room-walks.js": "266e6eeaadea145aa5c2fa4c475095afab6795faf1304096bae46c2e2edf0e50",
     "api/settings.js": "0769fe73e9a1258e06c39f0ad2e55c4ca49809dae5ff3b426aa00d37c6aeb0a7",
     "api/signatures.js": "aeb481b1ce2efb4400c63ae9e4735786e1fc4b93d936a2fead507b5c322de186",
-    "api/skin-conformance.js": "b9d9dd34ed157ea459417d95a7ba6fdcf0f0861bebf55d41672da8e7c8e72fbf",
-    "api/skins.js": "ca3dd410b6f339d0b1e8320dfeb38924273a6fb6cae924e922c295c3a73e4dc9",
+    "api/skin-conformance.js": "48b89f86bf8cd71c39c1eb5ca9fa7ef3c738cc3db4f5593a73eda7f854338d40",
+    "api/skins.js": "0585a942995f4cf066b588a201db9c798bd1aa6539e3394c090f562ff2336cbf",
     "api/submission.js": "fd570c37c181cd10ca43ca92c4e15a89486ee3bd1aa74ffaa1ce19f5f625fbe3",
     "api/sync.js": "ea961090e8bae99d40a02a0d18263161907d2c6d713f50e906c985f12e3b2b10",
     "api/virtual.js": "58afbda7ebd63a3d4cd61719e252f4678ac2adea060e25fffbed624f6b247068",
