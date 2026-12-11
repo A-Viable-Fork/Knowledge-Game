@@ -1,13 +1,13 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "a0af3dc61da886760d096a7896f25b2e6519b113",
+  "source_commit": "186c8abea5256d51d61c5749fec156aa8f926b30",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "2c3aa4377b1dd4db10e3c63e68012fd51e1bbb66277799beda4a0663bab78837",
+  "artifact_hash": "ed099a061272f294aba795525feb8d50f728ecf1dea07355244704099d74f9fe",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
@@ -347,6 +347,7 @@
     "native/docs/screenshots/5-os-held-killed.jpg": "c60680d3495262b5d0a288e2b5eda0db61e059460c30b7d8486b73444656c442",
     "native/docs/screenshots/6-malformed-skipped.jpg": "84e4072112a7097a132cc93f0790b510d55076998e7cc5ac03aee56d9b5910c1",
     "native/docs/screenshots/7-reduced-motion.jpg": "0136d2aaf33b08f39a47e67d1063ffcfdc15d1cdd4f8c3af656033fdd793b6f6",
+    "native/flake.nix": "4ba665002be8acdeb701ad95c76cedb73b33a093fbc2920c2eb94a636ea9a6c5",
     "periphery/README.md": "e69a04f979dad1cf163dba5dbe4ecb685476fbb9754d50812eb1e643c1ac1d7f",
     "periphery/account-screen.js": "d97d75464d557b8e73875cc99949c2a3844219c78e8fc74e035be0787c5f9c4b",
     "periphery/alerts-panel.js": "c63867b38e5572f495ba019654d44d5e0f88d57f24db0b646926c1713371c0b9",
