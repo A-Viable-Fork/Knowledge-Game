@@ -750,18 +750,6 @@ Moved here from the README, which now describes the design only.
 - **Founded communities.** `communities/epistack-competition/` (the EpiStack Competition Community, the first founded: claims about the protocol itself, mechanical ones grounded by upstream's own checks, evaluative ones at their honest floor) and `communities/the-registry/`, each checked by its own `build/check.mjs` in CI. `communities/rooms/` carries room cards.
 - **Seams awaiting upstream.** Four seams stand with null implementations: credentials and identity presentation, durable patch history, live remote providers, and the standing economy (`docs/specification.md` Section 5); the first three are checked by `build/check-seams.mjs`, and their real evaluators are listed under "Specified, not built" below.
 
-## The native Atlas starfield (`native/`), as of 2026-12-11
-
-`native/` is a Cargo workspace on Bevy 0.20.1 that renders kernels in the provisional Atlas kernel
-format as a zoomable starfield. What its own checks enforce: `cargo test -p atlas-core` (kernel
-parsing and rejection, bit-for-bit layout determinism, adding a kernel moves no existing node,
-cross-kernel edges resolve, subclaim nesting) and the `--screenshot` run under software Vulkan.
-The node suite in `.github/workflows/ci.yml` reads JavaScript only and runs none of these, so
-nothing in `native/` is checked by CI. Its frame rate on the target GPU is unmeasured: this
-container renders with Mesa lavapipe, which shows layout and not speed. The kernel format it reads
-defines a claim and link shape outside `vendor/kernel/schema/`, which G0-2 forbids; that conflict
-awaits a ruling and is named in `native/README.md`.
-
 ## Specified, not built
 
 Everything else in this repository is specified and not yet built, named here so the scope is
