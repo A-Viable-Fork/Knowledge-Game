@@ -1,13 +1,13 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "186c8abea5256d51d61c5749fec156aa8f926b30",
+  "source_commit": "cb1d9d0a024b96b37c3af7b8462066c5adf0d224",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "ed099a061272f294aba795525feb8d50f728ecf1dea07355244704099d74f9fe",
+  "artifact_hash": "052dedd4caa7dffd46fc94a95c78e899709f954b8f317483617513158104e9bd",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
@@ -317,7 +317,7 @@
     "native/.gitignore": "c4d4f06345c873baaaae78a2270efd9cbccb70af537a1f4fa3ce473cd41862ed",
     "native/Cargo.lock": "69551916f2ad034ccdd73e896a8ac4623fa7b69e0aa2a005e551593f13d5cba1",
     "native/Cargo.toml": "5393b3d483c3aa1ea7380cbb10179e6461aa8f13ae427c3e2b96d8a0bbac31f6",
-    "native/README.md": "f5a85ca6d0e7d9d5b9b3a2781cf5ca059997086ee5ce19789f2b70e883fb1d16",
+    "native/README.md": "4f2a60a1d90263b2930bee33c875eb4a9bfc0b60e57f3f2bc2890d9c152d0b3a",
     "native/assets/fonts/OFL.txt": "435fbfb7e66988b2a06686a4cb966faec733f35d8fe100a1601573c27f3e0bb8",
     "native/assets/fonts/RedHatDisplay-ExtraBold.ttf": "00191412505e3004dbf0cb813defd8bc0ee86bff60800d13aa4dc1c88679a639",
     "native/assets/fonts/RedHatText-Regular.ttf": "65bce50e2d904363a2ade7dac0b381c72638c43fd690a65a35aad1cc874f75cf",

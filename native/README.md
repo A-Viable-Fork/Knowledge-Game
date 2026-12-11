@@ -16,6 +16,10 @@ draft content and stay out of this repository):
 nix run ./native -- --kernels ~/mockups/kernels
 ```
 
+The system needs `hardware.graphics.enable = true;` and the NVIDIA driver in its NixOS
+configuration: the Vulkan loader finds the driver through `/run/opengl-driver`. The flake builds
+and runs here against nixpkgs' own lavapipe; it is untried on NixOS itself.
+
 Other runs: `nix run ./native` (the bundled invented fixture), `--os` (OS mode), `--claim R-NOOUTSIDE`
 (arrive at a claim with its card open), `--reduced-motion`. `nix develop ./native` gives a shell
 where `cargo run --release -p atlas -- --kernels DIR` works. `atlas --help` lists every flag.
