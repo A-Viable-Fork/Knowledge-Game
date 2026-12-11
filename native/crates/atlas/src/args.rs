@@ -1,0 +1,77 @@
+// Role: parses the command line of the native Atlas app.
+// Contract: `Args::parse(std::env::args())` returns the options or an error message naming the
+//   unknown or malformed flag; `--help` text is `USAGE`.
+// Invariant: every flag documented in USAGE is parsed here and nowhere else.
+
+use std::path::PathBuf;
+
+pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-motion]
+      [--screenshot OUT.png [--zoom K] [--size WxH]] [--sweep OUT.csv]
+
+  --kernels DIR       load every *.json in DIR (default: the bundled invented fixture)
+  --claim ID          arrive at claim ID at level 3 with its card open
+  --os                start in OS mode (private kernels, killed claims, held rings)
+  --reduced-motion    no parallax, no pulse, cuts instead of flights
+  --screenshot OUT    render one settled frame to OUT and exit
+  --zoom K            camera zoom in screen pixels per world unit (with --screenshot)
+  --size WxH          window size in logical pixels (default 1600x900)
+  --sweep OUT.csv     text spike: sweep the zoom across all levels, log atlas memory and
+                      frame time per frame to OUT.csv, save sample frames beside it, exit
+  --quant-step S      text raster quantization step (default 1.25; for the spike)";
+
+#[derive(Debug, Clone, Default)]
+pub struct Args {
+    pub kernels: Option<PathBuf>,
+    pub claim: Option<String>,
+    pub os: bool,
+    pub reduced_motion: bool,
+    pub screenshot: Option<PathBuf>,
+    pub zoom: Option<f32>,
+    pub size: Option<(u32, u32)>,
+    pub sweep: Option<PathBuf>,
+    pub quant_step: Option<f32>,
+}
+
+impl Args {
+    pub fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
+        let _exe = it.next();
+        let mut a = Args::default();
+        let need = |it: &mut dyn Iterator<Item = String>, flag: &str| it.next().ok_or_else(|| format!("{flag} needs a value"));
+        while let Some(f) = it.next() {
+            match f.as_str() {
+                "--kernels" => a.kernels = Some(need(&mut it, &f)?.into()),
+                "--claim" => a.claim = Some(need(&mut it, &f)?),
+                "--os" => a.os = true,
+                "--reduced-motion" => a.reduced_motion = true,
+                "--screenshot" => a.screenshot = Some(need(&mut it, &f)?.into()),
+                "--sweep" => a.sweep = Some(need(&mut it, &f)?.into()),
+                "--quant-step" => {
+                    let v = need(&mut it, &f)?;
+                    let q: f32 = v.parse().map_err(|_| format!("--quant-step {v}: not a number"))?;
+                    if !(q.is_finite() && q > 1.0) {
+                        return Err(format!("--quant-step {v}: must be above 1"));
+                    }
+                    a.quant_step = Some(q);
+                }
+                "--zoom" => {
+                    let v = need(&mut it, &f)?;
+                    let z: f32 = v.parse().map_err(|_| format!("--zoom {v}: not a number"))?;
+                    if !(z.is_finite() && z > 0.0) {
+                        return Err(format!("--zoom {v}: must be positive"));
+                    }
+                    a.zoom = Some(z);
+                }
+                "--size" => {
+                    let v = need(&mut it, &f)?;
+                    let (w, h) = v.split_once('x').ok_or_else(|| format!("--size {v}: expected WxH"))?;
+                    let w: u32 = w.parse().map_err(|_| format!("--size {v}: bad width"))?;
+                    let h: u32 = h.parse().map_err(|_| format!("--size {v}: bad height"))?;
+                    a.size = Some((w.max(200), h.max(200)));
+                }
+                "--help" | "-h" => return Err(USAGE.to_string()),
+                other => return Err(format!("unknown argument {other}\n\n{USAGE}")),
+            }
+        }
+        Ok(a)
+    }
+}
