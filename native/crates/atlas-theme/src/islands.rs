@@ -10,6 +10,8 @@
 //   engine. The same layout and id give the same islands, bit for bit. Every land cell lies inside a
 //   regular polygon inscribed half a unit within the footprint, so land never reaches a neighbour
 //   (T7). Each star and anchor is a site of its own cell, so it lies inside its own part's province.
+//   `province_colours` gives provinces that share a land border different palette indices, read
+//   from the cells' `Across::Land` records.
 
 use atlas_core::layout::{GalaxyLayout, Lcg};
 use std::f64::consts::TAU;
@@ -256,6 +258,78 @@ pub fn islands(layout: &GalaxyLayout, doc_id: &str) -> Islands {
         sea: sea.iter().map(|q| [q[0] as f32, q[1] as f32]).collect(),
         cell_of_star: site_of_star,
     }
+}
+
+/// For each pair of provinces, whether they share a land border: some cell of one has an edge
+/// recorded as `Across::Land` into a cell of the other. Indexed by position in `Islands::provinces`.
+pub fn province_neighbours(is: &Islands) -> Vec<Vec<usize>> {
+    let mut of_cell = vec![usize::MAX; is.cells.len()];
+    for (pi, p) in is.provinces.iter().enumerate() {
+        for &c in &p.cells {
+            of_cell[c] = pi;
+        }
+    }
+    let mut near = vec![Vec::new(); is.provinces.len()];
+    for (ci, c) in is.cells.iter().enumerate() {
+        for a in &c.across {
+            if let Across::Land(j) = *a {
+                let (p, q) = (of_cell[ci], of_cell[j]);
+                if p != q && p != usize::MAX && q != usize::MAX && !near[p].contains(&q) {
+                    near[p].push(q);
+                }
+            }
+        }
+    }
+    for n in &mut near {
+        n.sort_unstable();
+    }
+    near
+}
+
+/// How many assignments the exact search may try before it gives up on a palette.
+const COLOUR_BUDGET: usize = 200_000;
+
+/// A palette index for each province, in the order of `Islands::provinces`, such that no two
+/// provinces sharing a land border get the same index. Provinces are taken in order and each gets
+/// the smallest index its coloured neighbours leave free; when that would run past `palette_len`,
+/// a search in the same order backs up and tries the next index, so the first colouring found is the
+/// greedy one whenever the greedy one fits. If no colouring within `palette_len` is found, the
+/// greedy colouring is returned unbounded: an index at or past `palette_len` says the palette is too
+/// short for this galaxy, and a check that compares indices with the palette's length catches it.
+pub fn province_colours(is: &Islands, palette_len: usize) -> Vec<usize> {
+    let near = province_neighbours(is);
+    let n = near.len();
+    let mut colour = vec![usize::MAX; n];
+    let free = |colour: &[usize], i: usize, from: usize, limit: usize| (from..limit).find(|c| near[i].iter().all(|&j| colour[j] != *c));
+    // exact search within the palette, greedy first
+    let mut i = 0;
+    let mut tries = 0;
+    let mut found = palette_len > 0 || n == 0;
+    while found && i < n {
+        tries += 1;
+        if tries > COLOUR_BUDGET {
+            found = false;
+            break;
+        }
+        let from = if colour[i] == usize::MAX { 0 } else { colour[i] + 1 };
+        colour[i] = usize::MAX;
+        match free(&colour, i, from, palette_len) {
+            Some(c) => {
+                colour[i] = c;
+                i += 1;
+            }
+            None if i == 0 => found = false,
+            None => i -= 1,
+        }
+    }
+    if found {
+        return colour;
+    }
+    let mut colour = vec![usize::MAX; n];
+    for i in 0..n {
+        colour[i] = free(&colour, i, 0, usize::MAX).unwrap_or(0);
+    }
+    colour
 }
 
 /// How far the sea rings stand from each land site: two and a half times the median distance from a
