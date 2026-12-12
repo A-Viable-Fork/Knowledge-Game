@@ -10,9 +10,10 @@ use std::collections::BTreeMap;
 /// The theme a galaxy gets when nothing chooses another.
 pub const DEFAULT: &str = "galaxy";
 
-const BUILTIN: [(&str, &str); 2] = [
+const BUILTIN: [(&str, &str); 3] = [
     ("galaxy.json", include_str!("../../../assets/themes/galaxy.json")),
     ("star-chart.json", include_str!("../../../assets/themes/star-chart.json")),
+    ("islands.json", include_str!("../../../assets/themes/islands.json")),
 ];
 
 pub fn parse_theme(text: &str) -> Result<Theme, Vec<String>> {
