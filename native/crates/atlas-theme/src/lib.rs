@@ -24,6 +24,7 @@ pub mod conformance;
 pub mod glow;
 pub mod marks;
 pub mod islands;
+pub mod land_mesh;
 pub mod ornament;
 pub mod registry;
 pub mod resolve;
