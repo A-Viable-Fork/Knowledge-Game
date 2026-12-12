@@ -811,7 +811,10 @@ The substack profile follows the Substack plan: three glyphs, a legend callout a
 the claim in the Knowledge Game by `#community=...&claim=<identity>` when the paper's identities.json
 names the identity; the check shows the legend first, undrawn marks and fallback links reported, a
 deep link when an identity exists, and a malformed identities file refused. No "a-viable-fork"
-community exists yet, so no identity file exists for a real paper.
+community exists yet, so no identity file exists for a real paper. `compile --preview` writes an email
+preview with an estimated Gmail clip line; the check shows a short post unclipped, a clip named with
+what it hides once past the profile's size, and a profile without an email section refused. The
+sizes are estimates; no Substack email has been measured.
 
 ## Specified, not built
 

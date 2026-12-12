@@ -118,7 +118,7 @@ function inline(text) {
 
 // ---- export profiles ----
 
-export const PROFILE_FIELDS = ["export", "name", "about", "format", "signs", "marks", "sites", "link", "community", "identities", "legend", "claim", "fixed", "unresolved", "section", "key", "disclosure", "page"];
+export const PROFILE_FIELDS = ["export", "name", "about", "format", "signs", "marks", "sites", "link", "community", "identities", "legend", "claim", "fixed", "unresolved", "section", "key", "disclosure", "page", "email"];
 const LINK_KEYS = ["identity", "community", "ref", "kernel", "id"];
 const TEMPLATE_KEYS = { claim: ["url", "ref", "kernel", "id", "mark", "sign", "text"], fixed: ["ref", "kernel", "id", "source", "text"], unresolved: ["ref", "kind"] };
 
@@ -158,6 +158,11 @@ export function checkProfile(p) {
   for (const k of ["key", "disclosure"]) {
     if (p[k] === undefined || p[k] === null) continue;
     if (typeof p[k] !== "object" || typeof p[k].title !== "string" || typeof p[k].item !== "string") err(`${k} must be null or {title, item${k === "key" ? ", legend" : ""}}`);
+  }
+  if (p.email !== undefined && p.email !== null) {
+    const m = p.email;
+    if (typeof m !== "object" || ["clip_bytes", "link_bytes", "template_bytes"].some((k) => m[k] !== undefined && !(Number.isInteger(m[k]) && m[k] >= 0))) err("email must be null or {clip_bytes, link_bytes, template_bytes}, each a whole number of bytes");
+    if (p.format !== "html") err("email applies to html profiles only");
   }
   if (p.page !== undefined && typeof p.page !== "boolean") err("page must be true or false");
   return errs;
@@ -244,7 +249,9 @@ export function compile({ paper, sections, kernels, profile, identities = new Ma
   };
 
   const body = [];
+  const bodyLabels = [];
   for (const s of sections) {
+    const firstPart = body.length;
     const blocks = s.text.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
     if (profile.section && s.title && !/^#\s/.test(blocks[0] || "")) body.push(fill(profile.section, { title: s.title }, e));
     for (const b of blocks) {
@@ -255,6 +262,7 @@ export function compile({ paper, sections, kernels, profile, identities = new Ma
       if (/^[-*]\s/.test(b)) { body.push(`<ul>${b.split(/\n(?=[-*]\s)/).map((l) => `<li>${renderLine(l.replace(/^[-*]\s+/, "").replace(/\n\s*/g, " "))}</li>`).join("")}</ul>`); continue; }
       body.push(`<p>${renderLine(b.replace(/\n\s*/g, " "))}</p>`);
     }
+    for (let i = firstPart; i < body.length; i++) bodyLabels.push(`section ${s.title || s.id}`);
   }
 
   const claims = [...used.values()].filter(Boolean);
@@ -263,19 +271,24 @@ export function compile({ paper, sections, kernels, profile, identities = new Ma
   const heading = (t) => (html ? `<h3>${esc(t)}</h3>` : `### ${t}`);
   const list = (items) => (html ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : items.map((i) => `- ${i}`).join("\n"));
   const head = [];
+  const tailLabels = [];
+  const labelTail = (label) => { while (tailLabels.length < tail.length) tailLabels.push(label); };
   if (profile.legend && claims.length) {
     const order = Array.isArray(profile.marks) ? profile.marks : Object.keys(SIGNS).filter((m) => claims.some((c) => c.mark === m));
     const labels = { ...Object.fromEntries(Object.keys(SIGNS).map((m) => [m, m])), ...(profile.legend.labels || {}) };
     const entries = order.map((m) => `${e(signs[m])} ${e(labels[m])}`).join(" \u00B7 ");
     const text = profile.legend.text.replace("{entries}", entries);
     (profile.legend.position === "top" ? head : tail).push(html ? `<blockquote><p>${text}</p></blockquote>` : `> ${text}`);
+    labelTail("legend");
   }
   if (profile.key && claims.length) {
     tail.push(html ? "<hr>" : "---", heading(profile.key.title));
     if (profile.key.legend) tail.push((html ? (x) => `<p>${x}</p>` : (x) => x)(Object.keys(SIGNS).filter((m) => claims.some((c) => c.mark === m)).map((m) => `${e(signs[m])} ${m}`).join(" \u00B7 ")));
     tail.push(list(claims.map((c) => fill(profile.key.item, c, e))));
+    labelTail("claim key");
   }
   if (profile.disclosure && fixed.length) tail.push(heading(profile.disclosure.title), list(fixed.map((f) => fill(profile.disclosure.item, f, e))));
+  labelTail("fixed-statement disclosure");
   const title = paper.document.title || paper.paper.title || "";
   const parts = [...head, ...body, ...tail];
   let output;
@@ -287,5 +300,50 @@ export function compile({ paper, sections, kernels, profile, identities = new Ma
   // reported, never hidden, so the person decides the glyph set and the site
   const undrawn = claims.filter((c) => !c.drawn).map((c) => ({ ref: c.ref, mark: c.mark }));
   const fallback = claims.filter((c) => c.link === "fallback" && typeof profile.link === "string").map((c) => c.ref);
-  return { output, claims: claims.map(({ text, drawn, ...c }) => c), fixed: fixed.map(({ text, ...f }) => f), unresolved, undrawn, link_fallback: fallback };
+  const labels = [...head.map(() => "legend"), ...bodyLabels, ...tailLabels];
+  const email = html && profile.email ? emailReading({ title, parts, labels, profile }) : null;
+  return { output, claims: claims.map(({ text, drawn, ...c }) => c), fixed: fixed.map(({ text, ...f }) => f), unresolved, undrawn, link_fallback: fallback, ...(email ? { email: email.reading, preview: email.preview } : {}) };
+}
+
+// ---- the email as sent: an estimate of its size and of where Gmail would clip it ----
+
+// Every number here is an estimate the profile states and the reading repeats: Gmail shows about the
+// first 102 KB of a message's HTML (secondary: mail-provider help pages, 2026-12-12); Substack rewrites
+// each link into its own tracking redirect (secondary: third-party write-ups), counted as link_bytes
+// extra per link; template_bytes stands for Substack's header and footer, counted before the post so
+// the estimate errs early. A test email is the measurement; this is the forecast.
+export function emailReading({ title, parts, labels, profile }) {
+  const m = { clip_bytes: 102000, link_bytes: 300, template_bytes: 25000, ...profile.email };
+  const size = (x) => new TextEncoder().encode(x).length + (x.match(/<a\s/g) || []).length * m.link_bytes;
+  let total = m.template_bytes + size(`<h1>${title}</h1>`);
+  let clipAt = -1;
+  parts.forEach((x, i) => { total += size(x); if (clipAt < 0 && total > m.clip_bytes) clipAt = i; });
+  const links = parts.reduce((n, x) => n + (x.match(/<a\s/g) || []).length, 0);
+  const hidden = clipAt < 0 ? [] : [...new Set(labels.slice(clipAt)), "Substack's footer (unsubscribe link)"];
+  const reading = {
+    estimated_bytes: total, clip_bytes: m.clip_bytes, links, clips: clipAt >= 0,
+    clip_falls_in: clipAt < 0 ? null : labels[clipAt], hidden_behind_clip: hidden,
+    essay_blocks_shown: (() => { const essay = labels.map((l, i) => [l, i]).filter(([l]) => l.startsWith("section ")); return `${clipAt < 0 ? essay.length : essay.filter(([, i]) => i < clipAt).length} of ${essay.length}`; })(),
+    assumptions: { link_bytes: m.link_bytes, template_bytes: m.template_bytes, note: "estimates; send a test email to measure" },
+  };
+  const line = `<div class="clip">Gmail clips about here (estimate). Below this line the reader sees \u201C[Message clipped] View entire message\u201D.</div>`;
+  const shown = parts.map((x, i) => (i === clipAt ? line + x : x)).join("\n");
+  const summary = clipAt < 0
+    ? `Estimated ${Math.round(total / 1000)} KB of ${Math.round(m.clip_bytes / 1000)} KB: no clip expected. ${links} link(s).`
+    : `Estimated ${Math.round(total / 1000)} KB of ${Math.round(m.clip_bytes / 1000)} KB: Gmail would clip in ${esc(labels[clipAt])}; ${reading.essay_blocks_shown} essay blocks show before it. Hidden: ${hidden.map(esc).join(", ")}. ${links} link(s).`;
+  const preview = `<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>Email preview: ${esc(title)}</title><style>
+body{margin:0;background:#eceae4;font:16px/1.6 Georgia,serif;color:#16181c}
+.note{font:14px/1.4 system-ui,sans-serif;background:#fff8d6;border-bottom:1px solid #d8d4c8;padding:.6rem 1rem}
+.mail{max-width:600px;margin:1.5rem auto;background:#fff;padding:1.5rem 2rem;border:1px solid #d8d4c8}
+.mail a{color:#2f5fd0;text-decoration:none}
+.clip{margin:1.5rem -2rem;padding:.5rem 2rem;border-top:2px dashed #b3392c;border-bottom:2px dashed #b3392c;color:#b3392c;font:13px/1.4 system-ui,sans-serif}
+.foot{color:#55595f;font:12px/1.4 system-ui,sans-serif;border-top:1px solid #d8d4c8;margin-top:2rem;padding-top:.75rem}
+</style></head><body>
+<div class="note">Preview, not the post. ${summary} Sizes are estimates (link ${m.link_bytes} B, template ${Math.round(m.template_bytes / 1000)} KB); Substack's own test email is the measurement.</div>
+<div class="mail"><h1>${esc(title)}</h1>
+${shown}
+<div class="foot">Substack's footer goes here: the publication's name, the unsubscribe link, the app badges.</div></div>
+</body></html>
+`;
+  return { reading, preview };
 }

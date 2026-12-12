@@ -3,17 +3,40 @@
   "name": "substack",
   "about": "HTML to open in a browser and paste into the Substack editor. A legend opens the post; each claim is one grade glyph linking to that claim in the Knowledge Game (when the paper's identities.json names its identity, else to the claim's line at the pin); the post closes with a claim key and a disclosure of fixed statements. The glyph set, legend wording, community and site are the author's to set here.",
   "format": "html",
-  "signs": { "read": "●", "secondary": "◐", "conjecture": "○" },
-  "marks": ["read", "secondary", "conjecture"],
+  "signs": {
+    "read": "\u25cf",
+    "secondary": "\u25d0",
+    "conjecture": "\u25cb"
+  },
+  "marks": [
+    "read",
+    "secondary",
+    "conjecture"
+  ],
   "link": "https://a-viable-fork.github.io/Knowledge-Game/app/#community={community}&claim={identity}",
   "community": "a-viable-fork",
   "identities": "identities.json",
-  "legend": { "position": "top", "text": "Every claim carries one glyph: {entries}. Each glyph opens that claim in the Knowledge Game." },
-  "claim": " <a href=\"{url}\" title=\"{ref} ({mark})\">{sign}</a>",
+  "legend": {
+    "position": "top",
+    "text": "Every claim carries one glyph: {entries}. Each glyph opens that claim in the Knowledge Game."
+  },
+  "claim": "\u2009<a href=\"{url}\" title=\"{ref} ({mark})\">{sign}</a>",
   "fixed": "{text}",
   "unresolved": "[unresolved {ref}]",
   "section": "<h2>{title}</h2>",
-  "key": { "title": "Claims in this piece", "legend": false, "item": "{sign} <a href=\"{url}\">{ref}</a>: {text}" },
-  "disclosure": { "title": "Fixed statements", "item": "{ref} (source: {source}): “{text}”" },
-  "page": true
+  "key": {
+    "title": "Claims in this piece",
+    "legend": false,
+    "item": "{sign} <a href=\"{url}\">{ref}</a>: {text}"
+  },
+  "disclosure": {
+    "title": "Fixed statements",
+    "item": "{ref} (source: {source}): \u201c{text}\u201d"
+  },
+  "page": true,
+  "email": {
+    "clip_bytes": 102000,
+    "link_bytes": 300,
+    "template_bytes": 25000
+  }
 }

@@ -267,6 +267,16 @@ try {
   ok(r.code === 1 && /64-hex/.test(r.out.error), "compile: an identities file holding anything but claim identities is refused");
   rmSync(join(ep, "identities.json"));
   ok(checkProfile({ export: 1, name: "x", format: "html", claim: "{sign}", fixed: "{text}", unresolved: "?", link: "https://e.invalid/{community}/{nope}" }).length === 2, "export check: a link template's unknown field, and {community} with no community, are named");
+  r = ecli(["compile", "--actor", "author", "--export", "substack", "--clones", `inv=${ek}`]);
+  ok(r.out.result.email && r.out.result.email.clips === false && r.out.result.email.links >= 5 && r.out.result.email.hidden_behind_clip.length === 0, "compile substack: the email reading estimates size and links, and a short post is not clipped");
+  execFileSync("mkdir", ["-p", join(ep, "exports")]);
+  writeFileSync(join(ep, "exports", "tiny.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(ROOT, "trellising", "exports", "substack.json"), "utf8")), name: "tiny", email: { clip_bytes: 26000, link_bytes: 300, template_bytes: 25000 } }));
+  const pv = join(ep, "preview.html");
+  r = ecli(["compile", "--actor", "author", "--export", "tiny", "--clones", `inv=${ek}`, "--preview", pv]);
+  ok(r.code === 0 && r.out.result.email.clips && r.out.result.email.hidden_behind_clip.includes("Substack's footer (unsubscribe link)") && /^\d+ of \d+$/.test(r.out.result.email.essay_blocks_shown) && readFileSync(pv, "utf8").includes('<div class="clip">'), "compile --preview: past the clip size the reading names what hides behind the clip, and the preview draws the line");
+  r = ecli(["compile", "--actor", "author", "--export", "markdown", "--clones", `inv=${ek}`, "--preview", pv]);
+  ok(r.code === 1 && /no email section/.test(r.out.error), "compile --preview: a profile with no email section is refused");
+  ok(checkProfile({ export: 1, name: "x", format: "markdown", claim: "{sign}", fixed: "{text}", unresolved: "?", email: { clip_bytes: 1 } }).some((x) => /html profiles only/.test(x)), "export check: an email section on a Markdown profile is named");
   r = ecli(["compile", "--actor", "author", "--export", "markdown", "--clones", `inv=${ek}`]);
   ok(r.code === 0 && r.out.result.output.includes(`[${SIGNS.read}](https://example.invalid/claims/R1 "inv:R1 (read)")`) && r.out.result.output.startsWith("# An invented piece"), "compile markdown: the same paper renders as Markdown sign links");
   execFileSync("mkdir", ["-p", join(ep, "exports")]);

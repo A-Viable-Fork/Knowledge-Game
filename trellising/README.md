@@ -49,6 +49,8 @@ Each claim reference renders as its sign, the mark drawn as a character, linked 
 
 The built-in `substack` profile follows the Substack plan (Funding overview, 2026-12-09): one grade glyph per claim, ● read, ◐ secondary, ○ conjecture (`marks`), a legend callout at the top (`legend`), and each glyph linked to that claim in the Knowledge Game by the app's deep link, `link` with `{community}` and `{identity}`. A claim's identity is its epistack identity in the community the post lands in; the paper supplies them in `identities.json` (`{"race:QN1": "<64 hex>"}`) once that community holds the claims. Until then a claim links through the fallback chain, and compile lists every such claim in `link_fallback`. A claim whose mark the profile does not draw (killed, question) still renders with the default sign and is listed in `undrawn`. The glyph set, legend wording, community and site are the author's [ruling owed: author]; each is one field of the profile.
 
+`compile --export substack --preview email.html` shows the post as an email before it is sent: the post at email width, Substack's footer as a placeholder, and a dashed line where Gmail would clip it. The result's `email` reading gives the estimated size, the link count, where the clip falls, how many essay blocks show before it, and what hides behind it. Every number is an estimate the profile's `email` section states (Gmail's clip at about 102 KB of HTML, a few hundred bytes added per link by Substack's redirect, a template allowance counted before the post so the estimate errs early). Substack's own test email is the measurement.
+
 ## Layout
 
 - `cli.mjs`: the command line and its command table.
