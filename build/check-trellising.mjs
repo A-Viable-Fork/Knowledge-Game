@@ -275,6 +275,30 @@ try {
   ok(JSON.stringify(scalarFields("  - id: A\n    terminals: [\"a, b\", 'c''d', e]\n    claim: >\n      folded\n      text\n")) === JSON.stringify({ id: "A", terminals: ["a, b", "c'd", "e"], claim: "folded text" }), "scalarFields: flow lists split outside quotes, and folded scalars join");
   ok(markOf({ register: "evidence", terminals: ["missing: X (read, 2026)"] }, null) === "read" && markOf({ register: "evidence", terminals: ["missing: X"] }, null) === "secondary", "markOf: an unmarked missing source reads as owed (secondary); one marked read does not");
   ok(checkProfile(JSON.parse(readFileSync(join(ROOT, "trellising", "exports", "substack.json"), "utf8"))).length === 0 && checkProfile(JSON.parse(readFileSync(join(ROOT, "trellising", "exports", "markdown.json"), "utf8"))).length === 0, "exports: the built-in profiles pass their own check");
+  // ---- the desk's read and write commands: paper show, claim list, prose write, link add at a cursor ----
+  r = ecli(["paper", "show", "--actor", "author"]);
+  ok(r.code === 0 && r.out.result.sections.length === 1 && r.out.result.sections[0].text.startsWith("Plain *prose*") && Array.isArray(r.out.result.links), "paper show: returns paper.yaml, each section's text and the active links");
+  r = ecli(["claim", "list", "--actor", "author", "--clones", `inv=${ek}`]);
+  const kl = r.out && r.out.result.kernels[0];
+  ok(r.code === 0 && kl.claims.length === 5 && kl.claims.every((c) => c.mark === marks[c.id]) && kl.fixed[0].ref === "inv:PB-001" && kl.fixed[0].source === "model", "claim list: every claim with its mark and text, and every fixed statement with its source, read at the pin");
+  const s1 = join(ep, "manuscript", "s1.md");
+  const t0 = readFileSync(s1, "utf8");
+  const mid = t0.indexOf("prose") + 2;
+  r = ecli(["link", "add", "--actor", "author", "--section", "s1", "--at", String(mid), "--claim", "inv:C1", "--clones", `inv=${ek}`]);
+  ok(r.code === 0 && readFileSync(s1, "utf8").startsWith("Plain *prose* [@inv:C1] &") && prose(readFileSync(s1, "utf8")) === prose(t0), "link add --at: a cursor inside a word or emphasis places the token at the first point after it that keeps prose and leaves prose unchanged");
+  r = ecli(["link", "add", "--actor", "author", "--section", "s1", "--at", String(readFileSync(s1, "utf8").indexOf("\n\n") + 1), "--claim", "inv:C1"]);
+  ok(r.code === 1 && /between paragraphs/.test(r.out.error), "link add --at: a point between paragraphs is refused");
+  r = ecli(["link", "add", "--actor", "author", "--section", "s1", "--claim", "inv:C1"]);
+  ok(r.code === 2, "link add: needs --paragraph or --at");
+  const t1 = readFileSync(s1, "utf8");
+  r = ecli(["prose", "write", "--actor", "author", "--section", "s1", "--text", t1.replace("The rest", "Everything else")]);
+  ok(r.code === 0 && r.out.result.prose_changed && !r.out.result.scaffold_changed && readFileSync(s1, "utf8").includes("Everything else"), "prose write: the author rewrites prose around the tokens");
+  r = ecli(["prose", "write", "--actor", "author", "--section", "s1", "--text", readFileSync(s1, "utf8").replace(" [@inv:K1]", "")]);
+  ok(r.code === 1 && /link add or link remove/.test(r.out.error) && readFileSync(s1, "utf8").includes("[@inv:K1]"), "prose write: dropping a token is refused and the file is untouched; links change only through link commands");
+  r = ecli(["prose", "write", "--actor", "model", "--section", "s1", "--text", readFileSync(s1, "utf8").replace("Everything else", "Model words")]);
+  ok(r.code === 1 && /denied/.test(r.out.error) && !readFileSync(s1, "utf8").includes("Model words"), "prose write: under an empty table a model cannot write prose");
+  const elog = readFileSync(join(ep, "trellising.log.ndjson"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((e) => e.command === "prose.write");
+  ok(elog.length === 3 && elog.every((e) => typeof e.args.text === "object" && /^[0-9a-f]{64}$/.test(e.args.text.sha256)), "log: a prose write is logged with the text's hash and length, never the text");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
