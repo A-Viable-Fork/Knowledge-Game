@@ -20,6 +20,7 @@
 //! let _bad: atlas_theme::OrnamentFn = |l: &mut GalaxyLayout, _id: &str| { l.radius = 0.0; Vec::new() };
 //! ```
 
+pub mod islands;
 pub mod ornament;
 pub mod registry;
 pub mod resolve;
