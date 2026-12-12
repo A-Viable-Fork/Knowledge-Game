@@ -16,7 +16,7 @@ The conventions every A-Viable-Fork repository shares are A-Viable-Fork/Repo-Inf
 
 ## Checks
 
-The suite is `node build/check-*.mjs`, one script per property; each exits non-zero naming its violation. `.github/workflows/ci.yml` runs 41 of them in order, then:
+The suite is `node build/check-*.mjs`, one script per property; each exits non-zero naming its violation. `.github/workflows/ci.yml` runs 42 of them in order, then:
 
 - `cd communities/epistack-competition && node build/check.mjs` and `cd communities/the-registry && node build/check.mjs`: each founded community's self-contained check.
 - `node build/emit-fixtures.mjs && git diff --exit-code app/fixtures`: fixtures are reproducible.
@@ -38,6 +38,7 @@ The checks need the submodule (`git clone --recurse-submodules`, README.md) and 
 - `build/`: the checks and the generators. `manifests/`: capability, network and build-provenance declarations. `android/`: the TWA wrapper.
 - `native/`: the native Atlas starfield, a Cargo workspace on Bevy: `crates/atlas-core/` (kernel format, deterministic layout, zoom rules, lenses; no engine dependency) and `crates/atlas/` (the app); `flake.nix` for NixOS; `assets/` holds the fonts (OFL) and the invented fixture kernel. Its checks are `cargo test` and the `--screenshot` run (native/README.md); the node suite does not read Rust files.
 - `design/`: the shared design contract (`contract.json`): each claim state's mark, the killed rule, contrast floors and command keys, read by `api/design-contract.js` (checked by `check-design-contract`) and by the native Atlas tests.
+- `trellising/`: Trellising, the writing desk: the paper bank schema (`schema/paper.schema.json`) and the command line (`cli.mjs`) people and agents both drive, each command gated by the paper's permission table (trellising/README.md). Its check is `build/check-trellising.mjs`.
 - `trellis/`: governing trellis, design axioms, sorry ledger, status ledger, stage manifest, parameters register, exclusion reservoir. `docs/`: specification, architectural reading, status report, invitation, blast radius.
 
 ## Rules stated in this repository

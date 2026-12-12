@@ -1,0 +1,427 @@
+#!/usr/bin/env node
+// Role: the Trellising command line, the one command set that people and agents both drive. Every
+//   command reads flags or a JSON object, checks the paper's permission table for the acting actor,
+//   writes paper.yaml, appends one line to the paper's log, and prints one JSON object.
+// Contract: `node trellising/cli.mjs <area> <verb> [--flag value ...] [--json '{...}'] [--stdin]`.
+//   Common flags: --paper <dir> (default: the current directory), --actor author|collaborator|model
+//   (or TRELLISING_ACTOR), --actor-id <name>, --reason <text>. `commands` lists every command and its
+//   arguments as JSON. Exit 0: done; 1: refused (permission, or a rule the paper must keep); 2: usage.
+// Invariant: one output object per run, on stdout, always JSON. Nothing touches the network. A
+//   refused command writes no paper file; it is still logged when the paper exists.
+"use strict";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { join, resolve, dirname } from "node:path";
+import { emit, parse } from "./lib/yaml-subset.mjs";
+import { decide, tableHash, FUNCTIONS, ACTORS, CELLS } from "./lib/permissions.mjs";
+import { paragraphs, prose, proseHash, occurrence, classify, tokens } from "./lib/manuscript.mjs";
+import { readLedger, activeLinks, computeFlags } from "./lib/ledger.mjs";
+import { resolveRefs, claimVersions } from "./lib/kernel-read.mjs";
+import { newPaper, addKernel, makePack, validate, JOINS, SHAPES, addSection, moveSection, selectClaim, orderClaim, setRole } from "./lib/paper.mjs";
+
+const PAPER_FILE = "paper.yaml";
+const LOG_FILE = "trellising.log.ndjson";
+
+// The command table. ids match the permission table's function names; the UI calls these same commands.
+export const COMMANDS = {
+  "paper.init": {
+    about: "start a paper bank in --paper with an empty permission table",
+    args: { id: "paper id: lowercase, digits, . _ -", title: "paper title" },
+    required: ["id", "title"],
+  },
+  "paper.check": {
+    about: "resolve every claim and fixed-statement reference in the paper against its kernel at the pin",
+    args: { clones: "local clones per kernel: name=path,name=path or a JSON map" },
+    required: ["clones"],
+  },
+  "kernel.add": {
+    about: "add a kernel at a pin; its name becomes the claim namespace (race:QN6)",
+    args: {
+      name: "namespace, e.g. race", repo: "owner/name", pin: "full 40-character commit",
+      entry: "claims file inside the kernel (default claims/claims.yaml)",
+      shape: `one of ${SHAPES.join(", ")} (default single)`,
+      bank: "phrasing bank inside the kernel (default phrasing/bank.yaml)",
+      clone: "optional local clone; when given, the pin and entry are checked with git",
+    },
+    required: ["name", "repo", "pin"],
+  },
+  "section.add": {
+    about: "add a section (a part of the document); appended unless --to says where",
+    args: { id: "section id", title: "section title", to: "position from 0, or end" },
+    required: ["id", "title"],
+  },
+  "section.move": {
+    about: "move a section to a new position",
+    args: { id: "section id", to: "position from 0, or end" },
+    required: ["id", "to"],
+  },
+  "claim.select": {
+    about: "place a claim in a section by reference; the claim text stays in its kernel",
+    args: { section: "section id", claim: "reference kernel:id, as race:QN6", role: "optional role, open vocabulary", to: "position from 0, or end" },
+    required: ["section", "claim"],
+  },
+  "claim.order": {
+    about: "move a claim within its section, or into another with --into",
+    args: { section: "the section it is in", claim: "reference kernel:id", to: "position from 0, or end", into: "optional target section" },
+    required: ["section", "claim", "to"],
+  },
+  "claim.role": {
+    about: "set or clear (none) a claim's role in a section",
+    args: { section: "section id", claim: "reference kernel:id", role: "role, or none" },
+    required: ["section", "claim", "role"],
+  },
+  "link.add": {
+    about: "link a paragraph to a claim: inserts [@kernel:id] and records the paragraph's prose hash",
+    args: { section: "section id; its text is manuscript/<section>.md", paragraph: "paragraph index from 0", claim: "reference kernel:id", clones: "optional local clones, name=path, to record the claim's version" },
+    required: ["section", "paragraph", "claim"],
+  },
+  "link.confirm": {
+    about: "re-confirm a link after its paragraph or claim changed (\"still carries it\")",
+    args: { section: "section id", claim: "reference kernel:id", occurrence: "which token of that claim in the file, from 0 (default 0)", clones: "optional local clones, name=path" },
+    required: ["section", "claim"],
+  },
+  "link.remove": {
+    about: "remove a link and its token (\"no longer carries it\"); the prose is untouched",
+    args: { section: "section id", claim: "reference kernel:id", occurrence: "which token, from 0 (default 0)" },
+    required: ["section", "claim"],
+  },
+  "flag.list": {
+    about: "list the flags on every link: passage edited, upstream changed, claim gone, unrecorded, token removed",
+    args: { clones: "optional local clones, name=path; without one a kernel's upstream changes go unchecked and say so" },
+    required: [],
+  },
+  "flag.clear": {
+    about: "clear a flag with one decision: --keep yes confirms the link, --keep no removes it",
+    args: { section: "section id", claim: "reference kernel:id", occurrence: "which token, from 0 (default 0)", keep: "yes or no", clones: "optional local clones, name=path" },
+    required: ["section", "claim", "keep"],
+  },
+  "permissions.set": {
+    about: "set one cell of the permission table, or import a preset file of cells; every change is journaled",
+    args: { function: "function id, as claim.order", for: `actor class: ${ACTORS.join(", ")}`, cell: `${CELLS.join(", ")}, or unset`, preset: "a YAML file holding cells: {function: {actor: cell}}" },
+    required: [],
+  },
+  "prose.classify": {
+    about: "classify a change between two versions of a section: prose, scaffold, or both",
+    args: { old: "path to the earlier text", new: "path to the later text" },
+    required: ["old", "new"],
+  },
+  "pack.make": {
+    about: "group kernels already in the paper into a named pack; federation unless --join says otherwise",
+    args: {
+      id: "pack id", members: "kernel names, comma separated or a JSON list",
+      join: `one of ${JOINS.join(", ")} (default federation)`, host: "compose only: the member that stays native",
+      schema: "composite only: the shared schema", out: "optional file to also write the pack to, for reuse",
+    },
+    required: ["id", "members"],
+  },
+};
+
+function parseArgs(argv) {
+  const pos = [];
+  const flags = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith("--")) {
+      const k = a.slice(2);
+      const v = argv[i + 1] !== undefined && !argv[i + 1].startsWith("--") ? argv[++i] : true;
+      flags[k] = v;
+    } else pos.push(a);
+  }
+  return { pos, flags };
+}
+
+const print = (o) => process.stdout.write(JSON.stringify(o, null, 2) + "\n");
+class Refusal extends Error {}
+class Usage extends Error {}
+
+function readPaper(dir) {
+  const f = join(dir, PAPER_FILE);
+  if (!existsSync(f)) throw new Refusal(`no ${PAPER_FILE} in ${dir}; run paper init first`);
+  let p;
+  try { p = parse(readFileSync(f, "utf8")); } catch (e) { throw new Refusal(`${PAPER_FILE}: ${e.message}`); }
+  const errs = validate(p);
+  if (errs.length) throw new Refusal(`${PAPER_FILE} is not well formed: ${errs.join("; ")}`);
+  return p;
+}
+
+function writePaper(dir, p) {
+  const errs = validate(p);
+  if (errs.length) throw new Error(`internal: refusing to write an invalid paper: ${errs.join("; ")}`);
+  writeFileSync(join(dir, PAPER_FILE), emit(p));
+}
+
+function verifyPin(clonePath, pin, entry) {
+  try {
+    execFileSync("git", ["-C", clonePath, "cat-file", "-e", `${pin}:${entry}`], { stdio: "ignore" });
+    return true;
+  } catch { return false; }
+}
+
+
+const MANUSCRIPT = "manuscript";
+const LEDGER_FILE = "links.ndjson";
+const JOURNAL_FILE = "permissions.journal.ndjson";
+
+function parseClones(c) {
+  if (c === undefined) return {};
+  if (typeof c === "object") return Object.fromEntries(Object.entries(c).map(([k, v]) => [k, resolve(v)]));
+  if (String(c).trim().startsWith("{")) return parseClones(JSON.parse(c));
+  return Object.fromEntries(String(c).split(",").filter(Boolean).map((s) => {
+    const i = s.indexOf("=");
+    if (i < 1) throw new Usage(`--clones entry ${s} is not name=path`);
+    return [s.slice(0, i).trim(), resolve(s.slice(i + 1).trim())];
+  }));
+}
+const indexArg = (v, name, dflt) => {
+  if (v === undefined) return dflt;
+  if (!/^[0-9]+$/.test(String(v))) throw new Usage(`--${name} must be a whole number from 0`);
+  return Number(v);
+};
+function sectionFile(dir, paper, section) {
+  if (!paper.document.parts.some((p) => p.part_id === section)) throw new Refusal(`no section ${section}; add it with section add`);
+  const rel = `${MANUSCRIPT}/${section}.md`;
+  return { rel, abs: join(dir, rel) };
+}
+const readText = (f) => (existsSync(f) ? readFileSync(f, "utf8") : "");
+const ledgerEntries = (dir) => readLedger(readText(join(dir, LEDGER_FILE)));
+function versionOf(paper, clones, ref) {
+  const name = ref.slice(0, ref.indexOf(":"));
+  const k = paper.kernels.find((x) => x.name === name);
+  if (!k) throw new Refusal(`no kernel named ${name} in this paper`);
+  if (!clones[name]) return null;
+  const v = claimVersions(clones[name], k);
+  if (!v) throw new Refusal(`cannot read ${k.entry} at ${k.pin} in ${clones[name]}`);
+  if (!v.has(ref.slice(name.length + 1))) throw new Refusal(`${ref} is not in ${name} at ${k.pin.slice(0, 7)}`);
+  return v.get(ref.slice(name.length + 1));
+}
+// writes a section's new text, refusing if the change touched prose: links are scaffold only
+function writeScaffold(abs, before, after) {
+  if (prose(before) !== prose(after)) throw new Error("internal: a link command changed prose");
+  mkdirSync(dirname(abs), { recursive: true });
+  writeFileSync(abs, after);
+}
+function appendLedger(dir, ctx, entries) {
+  for (const e of entries) appendFileSync(join(dir, LEDGER_FILE), JSON.stringify({ at: new Date().toISOString(), actor: ctx.actor, ...e, table: ctx.table, reason: ctx.reason ?? null }) + "\n");
+}
+// after a token for ref is inserted (+1) or removed (-1) at occurrence n, renumber the later ones
+function renumber(file, ref, n, delta, total) {
+  const moves = [];
+  if (delta > 0) for (let k = total - 1; k >= n; k--) moves.push({ op: "move", from_occurrence: k, span: { file, occurrence: k + 1 }, claim: { ref } });
+  else for (let k = n + 1; k < total; k++) moves.push({ op: "move", from_occurrence: k, span: { file, occurrence: k - 1 }, claim: { ref } });
+  return moves;
+}
+function confirmEntry(dir, paper, a, ctx, op) {
+  const { rel, abs } = sectionFile(dir, paper, a.section);
+  const text = readText(abs);
+  const n = indexArg(a.occurrence, "occurrence", 0);
+  const tok = occurrence(text, a.claim, n);
+  if (!tok) throw new Refusal(`no token [@${a.claim}] number ${n} in ${rel}`);
+  const clones = parseClones(a.clones);
+  const prev = activeLinks(ledgerEntries(dir)).get(`${rel}#${a.claim}#${n}`);
+  const version = clones[a.claim.slice(0, a.claim.indexOf(":"))] ? versionOf(paper, clones, a.claim) : (prev ? prev.claim.version : null);
+  const para = paragraphs(text)[tok.paragraph];
+  const entry = { op, span: { file: rel, occurrence: n, paragraph: tok.paragraph, hash: proseHash(para.text) }, claim: { ref: a.claim, version } };
+  appendLedger(dir, ctx, [entry]);
+  return { link: entry };
+}
+function removeLink(dir, paper, a, ctx) {
+  const { rel, abs } = sectionFile(dir, paper, a.section);
+  const text = readText(abs);
+  const n = indexArg(a.occurrence, "occurrence", 0);
+  const tok = occurrence(text, a.claim, n);
+  if (!tok) throw new Refusal(`no token [@${a.claim}] number ${n} in ${rel}`);
+  const total = tokens(text).filter((t) => t.kind === "claim" && t.ref === a.claim).length;
+  let start = tok.offset;
+  if (start > 0 && text[start - 1] === " ") start--;
+  const after = text.slice(0, start) + text.slice(tok.offset + tok.length);
+  writeScaffold(abs, text, after);
+  appendLedger(dir, ctx, [{ op: "remove", span: { file: rel, occurrence: n, paragraph: tok.paragraph }, claim: { ref: a.claim } }, ...renumber(rel, a.claim, n, -1, total)]);
+  return { removed: { file: rel, ref: a.claim, occurrence: n } };
+}
+function manuscriptFiles(dir) {
+  const d = join(dir, MANUSCRIPT);
+  if (!existsSync(d)) return {};
+  return Object.fromEntries(readdirSync(d).filter((f) => f.endsWith(".md")).sort().map((f) => [`${MANUSCRIPT}/${f}`, readFileSync(join(d, f), "utf8")]));
+}
+function journal(dir, ctx, change) {
+  const f = join(dir, JOURNAL_FILE);
+  const lines = readText(f).split("\n").filter(Boolean);
+  const prev = lines.length ? createHash("sha256").update(lines[lines.length - 1]).digest("hex") : null;
+  appendFileSync(f, JSON.stringify({ at: new Date().toISOString(), actor: ctx.actor, reason: ctx.reason ?? null, ...change, prev }) + "\n");
+}
+
+function run(command, a, dir, paper, ctx) {
+  if (command === "paper.init") {
+    if (existsSync(join(dir, PAPER_FILE))) throw new Refusal(`${PAPER_FILE} already exists in ${dir}`);
+    const p = newPaper({ id: a.id, title: a.title });
+    mkdirSync(dir, { recursive: true });
+    writePaper(dir, p);
+    return { paper: p.paper, file: join(dir, PAPER_FILE), permissions: "empty: no preset" };
+  }
+  if (command === "link.add") {
+    const { rel, abs } = sectionFile(dir, paper, a.section);
+    const text = readText(abs);
+    const paras = paragraphs(text);
+    const pi = indexArg(a.paragraph, "paragraph", undefined);
+    if (pi >= paras.length) throw new Refusal(`${rel} has ${paras.length} paragraph(s); --paragraph ${pi} is past the end`);
+    if (!/^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.:-]+$/.test(String(a.claim))) throw new Usage("--claim must be a reference kernel:id, as race:QN6");
+    const version = versionOf(paper, parseClones(a.clones), a.claim);
+    const para = paras[pi];
+    const end = /[.!?]$/.test(para.text) ? para.end - 1 : para.end;
+    const after = text.slice(0, end) + ` [@${a.claim}]` + text.slice(end);
+    const all = tokens(after).filter((t) => t.kind === "claim" && t.ref === a.claim);
+    const n = all.findIndex((t) => t.offset === end + 1);
+    writeScaffold(abs, text, after);
+    const entry = { op: "add", span: { file: rel, occurrence: n, paragraph: pi, hash: proseHash(para.text) }, claim: { ref: a.claim, version } };
+    appendLedger(dir, ctx, [...renumber(rel, a.claim, n, +1, all.length - 1), entry]);
+    return { link: entry, version_recorded: version !== null };
+  }
+  if (command === "link.confirm") return confirmEntry(dir, paper, a, ctx, "confirm");
+  if (command === "link.remove") return removeLink(dir, paper, a, ctx);
+  if (command === "flag.clear") {
+    if (a.keep === "yes") return confirmEntry(dir, paper, a, ctx, "confirm");
+    if (a.keep === "no") return removeLink(dir, paper, a, ctx);
+    throw new Usage("--keep must be yes or no");
+  }
+  if (command === "flag.list") {
+    const clones = parseClones(a.clones);
+    const versions = {};
+    for (const k of paper.kernels) if (clones[k.name]) {
+      const v = claimVersions(clones[k.name], k);
+      if (!v) throw new Refusal(`cannot read ${k.entry} at ${k.pin} in ${clones[k.name]}`);
+      versions[k.name] = v;
+    }
+    return computeFlags({ paper, files: manuscriptFiles(dir), entries: ledgerEntries(dir), versions });
+  }
+  if (command === "permissions.set") {
+    const next = JSON.parse(JSON.stringify(paper));
+    const before = tableHash(paper.permissions);
+    const changes = [];
+    const setCell = (fn, who, cell) => {
+      if (!FUNCTIONS.includes(fn)) throw new Refusal(`unknown function ${fn}`);
+      if (!ACTORS.includes(who)) throw new Refusal(`unknown actor class ${who}`);
+      if (cell !== "unset" && !CELLS.includes(cell)) throw new Refusal(`cell must be ${CELLS.join(", ")} or unset`);
+      const row = next.permissions.cells[fn] || {};
+      const from = row[who] || "unset";
+      if (cell === "unset") delete row[who]; else row[who] = cell;
+      if (Object.keys(row).length) next.permissions.cells[fn] = row; else delete next.permissions.cells[fn];
+      if (from !== cell) changes.push({ function: fn, actor_class: who, from, to: cell });
+    };
+    if (a.preset !== undefined) {
+      if (a.function !== undefined || a.for !== undefined || a.cell !== undefined) throw new Usage("give --preset alone, or --function, --for and --cell");
+      let preset;
+      try { preset = parse(readFileSync(resolve(a.preset), "utf8")); } catch (e) { throw new Refusal(`preset: ${e.message}`); }
+      const cells = preset.cells || preset;
+      for (const [fn, row] of Object.entries(cells)) for (const [who, cell] of Object.entries(row || {})) setCell(fn, who, cell);
+    } else {
+      for (const r of ["function", "for", "cell"]) if (a[r] === undefined) throw new Usage(`--${r} is required without --preset`);
+      setCell(a.function, a.for, a.cell);
+    }
+    writePaper(dir, next);
+    const afterHash = tableHash(next.permissions);
+    if (changes.length) journal(dir, ctx, { changes, table_before: before, table_after: afterHash, ...(a.preset !== undefined ? { preset: resolve(a.preset) } : {}) });
+    return { changes, table: afterHash };
+  }
+  if (command === "prose.classify") {
+    for (const f of [a.old, a.new]) if (!existsSync(resolve(f))) throw new Refusal(`no file ${f}`);
+    return classify(readFileSync(resolve(a.old), "utf8"), readFileSync(resolve(a.new), "utf8"));
+  }
+  if (command === "paper.check") {
+    let clones = a.clones;
+    if (typeof clones === "string") {
+      clones = clones.trim().startsWith("{") ? JSON.parse(clones)
+        : Object.fromEntries(clones.split(",").filter(Boolean).map((s) => { const i = s.indexOf("="); if (i < 1) throw new Usage(`--clones entry ${s} is not name=path`); return [s.slice(0, i).trim(), s.slice(i + 1).trim()]; }));
+    }
+    const abs = Object.fromEntries(Object.entries(clones).map(([k, v]) => [k, resolve(v)]));
+    const r = resolveRefs(paper, abs);
+    if (r.unresolved.length || r.skipped.length) {
+      const e = new Refusal(`${r.unresolved.length} unresolved and ${r.skipped.length} unchecked reference(s)`);
+      e.result = r;
+      throw e;
+    }
+    return r;
+  }
+  if (command === "kernel.add") {
+    const next = addKernel(paper, a);
+    const k = next.kernels[next.kernels.length - 1];
+    let verified = "not checked: pass --clone <path> to check the pin";
+    if (a.clone !== undefined) {
+      verified = verifyPin(resolve(a.clone), k.pin, k.entry);
+      if (!verified) throw new Refusal(`${k.entry} does not exist at ${k.pin} in ${a.clone}`);
+    }
+    writePaper(dir, next);
+    return { kernel: k, pin_verified: verified };
+  }
+  if (command === "pack.make") {
+    let members = a.members;
+    if (typeof members === "string") members = members.trim().startsWith("[") ? JSON.parse(members) : members.split(",").map((s) => s.trim()).filter(Boolean);
+    const next = makePack(paper, { id: a.id, members, join: a.join, host: a.host, schema: a.schema });
+    const pack = next.packs[next.packs.length - 1];
+    const kernels = next.kernels.filter((k) => pack.members.includes(k.name));
+    writePaper(dir, next);
+    if (a.out !== undefined) writeFileSync(resolve(a.out), emit({ kernel_pack: { ...pack, kernels } }));
+    return { pack, kernels, ...(a.out !== undefined ? { written_to: resolve(a.out) } : {}) };
+  }
+  const scaffold = { "section.add": addSection, "section.move": moveSection, "claim.select": selectClaim, "claim.order": orderClaim, "claim.role": setRole };
+  if (scaffold[command]) {
+    const next = scaffold[command](paper, a);
+    writePaper(dir, next);
+    return { parts: next.document.parts.map((p) => ({ part_id: p.part_id, title: p.title, units: p.units })) };
+  }
+  throw new Usage(`unknown command ${command}`);
+}
+
+export function main(argv, env = process.env) {
+  const { pos, flags } = parseArgs(argv);
+  if (pos[0] === "commands" || pos.length === 0 || flags.help) {
+    print({ ok: true, command: "commands", result: COMMANDS });
+    return 0;
+  }
+  const command = `${pos[0]}.${pos[1] || ""}`;
+  const dir = resolve(typeof flags.paper === "string" ? flags.paper : ".");
+  let args = { ...flags };
+  try {
+    if (flags.json !== undefined) args = { ...args, ...JSON.parse(flags.json) };
+    if (flags.stdin) args = { ...args, ...JSON.parse(readFileSync(0, "utf8")) };
+  } catch (e) {
+    print({ ok: false, command, error: `bad JSON input: ${e.message}` });
+    return 2;
+  }
+  for (const k of ["paper", "json", "stdin", "help"]) delete args[k];
+  const actor = { class: args.actor || env.TRELLISING_ACTOR, id: args["actor-id"] || args.actor || env.TRELLISING_ACTOR };
+  const reason = args.reason;
+  for (const k of ["actor", "actor-id", "reason"]) delete args[k];
+
+  const spec = COMMANDS[command];
+  const hasPaper = existsSync(join(dir, PAPER_FILE));
+  const log = (outcome, extra) => {
+    if (!existsSync(join(dir, PAPER_FILE))) return;
+    let hash = null;
+    try { hash = tableHash(parse(readFileSync(join(dir, PAPER_FILE), "utf8")).permissions); } catch { /* an unreadable paper logs a null hash */ }
+    appendFileSync(join(dir, LOG_FILE), JSON.stringify({ at: new Date().toISOString(), command, actor, reason: reason ?? null, args, table: hash, outcome, ...extra }) + "\n");
+  };
+  try {
+    if (!spec) throw new Usage(`unknown command ${command}; run "commands" for the list`);
+    if (!actor.class) throw new Usage("--actor is required (author, collaborator or model), or set TRELLISING_ACTOR");
+    for (const r of spec.required) if (args[r] === undefined || args[r] === true) throw new Usage(`--${r} is required: ${spec.args[r]}`);
+    for (const k of Object.keys(args)) if (!(k in spec.args)) throw new Usage(`${command} takes no --${k}`);
+    const paper = command === "paper.init" ? null : readPaper(dir);
+    const d = decide(paper ? paper.permissions : { cells: {} }, command, actor.class);
+    if (!d.allowed) throw new Refusal(`denied: ${actor.class} may not run ${command} in this paper (${d.rule})`);
+    if (d.needs_reason && (typeof reason !== "string" || reason.trim() === "")) throw new Refusal(`${command} needs --reason for ${actor.class} in this paper`);
+    const result = run(command, args, dir, paper, { actor, reason, table: paper ? tableHash(paper.permissions) : null });
+    log("done", { permission: d });
+    print({ ok: true, command, actor, permission: d, result });
+    return 0;
+  } catch (e) {
+    const code = e instanceof Usage ? 2 : 1;
+    if (hasPaper) log(code === 2 ? "usage" : "refused", { error: e.message });
+    print({ ok: false, command, actor, error: e.message, ...(e.result ? { result: e.result } : {}) });
+    return code;
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
+  process.exitCode = main(process.argv.slice(2));
+}

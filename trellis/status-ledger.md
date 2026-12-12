@@ -774,6 +774,31 @@ container renders with Mesa lavapipe, which shows layout and not speed. The kern
 defines a claim and link shape outside `vendor/kernel/schema/`, which G0-2 forbids; that conflict
 awaits a ruling and is named in `native/README.md`.
 
+## Trellising's formats and command line (`trellising/`), as of 2026-12-12
+
+`trellising/` holds the first stage of Trellising, the writing desk: the paper bank schema
+(`trellising/schema/paper.schema.json`, draft, following the epistack inbound proposal TF-1 to TF-4)
+and a command line whose every command prints one JSON object and passes the paper's permission
+table first (`paper init`, `paper check`, `kernel add`, `pack make`, and the scaffold commands
+`section add`, `section move`, `claim select`, `claim order`, `claim role`; the link commands `link add`,
+`link confirm`, `link remove`, `flag list`, `flag clear`; `permissions set`; `prose classify`). What `build/check-trellising.mjs` enforces:
+the YAML subset round-trips and refuses what it cannot read; the schema and the validator agree on
+fields, shapes, joins, cells and actors, and store no glyph; a paper starts with an empty table; under
+an empty table the author can run every command and a model none (ruled 2026-12-12); a
+set cell wins, `allow-with-reason` refuses without a reason; a pack joins by federation unless told
+otherwise and compose needs a host; an unknown flag or field is refused; every run against a paper
+is one log line with its actor, outcome and table hash; `paper check` resolves every claim and
+fixed-statement reference at its kernel's pin, fails on one a moved pin removed, and fails rather
+than passes on one it cannot read. Its id reader matched PyYAML on all four live files (The_Race
+and A_Thermodynamic_Trap claims and banks, read 2026-12-12). The scaffold commands place claims by
+reference only, keep a claim once per section, and refuse an out-of-range position rather than
+clamp it. The link commands change scaffold only: a link records the paragraph's prose hash and the
+claim's version at the pin, and the check shows an edited paragraph flagging exactly its own link, a
+reworded claim flagging every link to it after a pin move, a hand-typed token flagged unrecorded,
+clearing by confirm or removal, removal leaving prose unchanged, and tokens renumbered when one is
+inserted ahead of them. Permission changes are journaled, each line chained by hash to the one before;
+the chain is unsigned here. No interface exists yet.
+
 ## Specified, not built
 
 Everything else in this repository is specified and not yet built, named here so the scope is

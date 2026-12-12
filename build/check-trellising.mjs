@@ -1,0 +1,223 @@
+// Role: the Trellising oracle. Drives trellising/cli.mjs end to end in a temporary paper, the way an
+//   agent or a person would, and checks the permission table, the JSON contract, the YAML subset and
+//   the agreement between trellising/lib/paper.mjs and trellising/schema/paper.schema.json.
+// Contract: `node build/check-trellising.mjs` exits non-zero naming each failed property.
+// Invariant: runs offline in a fresh temporary directory it removes afterwards; reads no file of a
+//   real paper and calls git only for the local pin check against this repository itself.
+"use strict";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { emit, parse } from "../trellising/lib/yaml-subset.mjs";
+import { FUNCTIONS, ACTORS, CELLS, decide, tableHash } from "../trellising/lib/permissions.mjs";
+import { REQUIRED, SHAPES, JOINS, validate } from "../trellising/lib/paper.mjs";
+import { COMMANDS } from "../trellising/cli.mjs";
+import { idsFromList } from "../trellising/lib/kernel-read.mjs";
+import { prose, classify } from "../trellising/lib/manuscript.mjs";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const CLI = join(ROOT, "trellising", "cli.mjs");
+let fails = 0;
+const ok = (c, m) => { console.log(`${c ? "  ok  " : " FAIL "} ${m}`); if (!c) fails++; };
+const H = "=".repeat(80);
+console.log(H); console.log("CHECK-TRELLISING: one command set, gated by the paper's permission table"); console.log(H);
+
+// ---- the YAML subset ----
+const sample = { a: "x: y # not a comment", b: [1, -2.5, true, null, "", "- dash"], c: { d: [], e: {}, f: [{ g: "h", i: ["j"] }, {}] }, "odd key": "\"quoted\"\n" };
+ok(JSON.stringify(parse(emit(sample))) === JSON.stringify(sample), "yaml-subset: parse(emit(v)) round-trips strings, numbers, booleans, null, empty forms and nested lists of maps");
+ok(JSON.stringify(parse("k: plain words # trailing\nl:\n- a\n- b\n")) === JSON.stringify({ k: "plain words", l: ["a", "b"] }), "yaml-subset: hand-written plain words and comments parse");
+const refuses = (t) => { try { parse(t); return false; } catch { return true; } };
+ok(refuses("a: &x 1\n") && refuses("a:\n\t- b\n") && refuses("a: |\n  text\n") && refuses("a: 1\na: 2\n") && refuses("a: [1, 2]\n"), "yaml-subset: anchors, tabs, block scalars, duplicate keys and flow lists are refused");
+
+// ---- the schema and the validator agree ----
+const schema = JSON.parse(readFileSync(join(ROOT, "trellising", "schema", "paper.schema.json"), "utf8"));
+ok(JSON.stringify([...schema.required].sort()) === JSON.stringify([...REQUIRED].sort()), "schema: required fields match paper.mjs REQUIRED");
+ok(JSON.stringify(schema.properties.kernels.items.properties.shape.enum) === JSON.stringify(SHAPES), "schema: kernel shapes match paper.mjs SHAPES");
+ok(JSON.stringify(schema.properties.packs.items.properties.join.enum) === JSON.stringify(JOINS), "schema: pack joins match paper.mjs JOINS");
+const cellsSchema = schema.properties.permissions.properties.cells.additionalProperties;
+ok(JSON.stringify(cellsSchema.additionalProperties.enum) === JSON.stringify(CELLS) && JSON.stringify(cellsSchema.propertyNames.enum) === JSON.stringify(ACTORS), "schema: permission cells and actors match permissions.mjs");
+ok(!JSON.stringify(schema).includes("\"glyph\""), "schema: no glyph field is stored (SK-31: derived from gate result and mark)");
+
+// ---- the command table ----
+ok(Object.keys(COMMANDS).every((c) => FUNCTIONS.includes(c)), "commands: every CLI command is a function the permission table governs");
+
+// ---- the empty table: no preset ----
+ok(decide({ cells: {} }, "prose.write", "author").allowed && !decide({ cells: {} }, "prose.write", "model").allowed && !decide({ cells: {} }, "kernel.add", "collaborator").allowed, "permissions: an empty table lets the author do everything and no one else (Q4-1, ruled 2026-12-12)");
+ok(!decide({ cells: { "prose.write": { author: "deny" } } }, "prose.write", "author").allowed, "permissions: a set cell wins over the empty-cell reading, the author included");
+ok(tableHash({ actors: ["a"], cells: { x: { y: "z" } } }) === tableHash({ cells: { x: { y: "z" } }, actors: ["a"] }), "permissions: the table hash ignores key order");
+
+// ---- end to end through the CLI ----
+const dir = mkdtempSync(join(tmpdir(), "trellising-check-"));
+const paper = join(dir, "paper");
+const cli = (args, env = {}) => {
+  try {
+    const out = execFileSync(process.execPath, [CLI, ...args, "--paper", paper], { encoding: "utf8", env: { ...process.env, TRELLISING_ACTOR: "", ...env } });
+    return { code: 0, out: JSON.parse(out) };
+  } catch (e) {
+    let out = null;
+    try { out = JSON.parse(e.stdout); } catch { /* not JSON: the check below fails */ }
+    return { code: e.status, out };
+  }
+};
+const head = execFileSync("git", ["-C", ROOT, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+try {
+  let r = cli(["paper", "init", "--actor", "model", "--id", "demo", "--title", "Invented paper"]);
+  ok(r.code === 1 && r.out && r.out.ok === false && /denied/.test(r.out.error) && !existsSync(join(paper, "paper.yaml")), "cli: a model cannot start a paper under an empty table, and nothing is written");
+  r = cli(["paper", "init", "--id", "demo", "--title", "Invented paper"]);
+  ok(r.code === 2 && r.out && /--actor is required/.test(r.out.error), "cli: the actor is always named; there is no default actor");
+  r = cli(["paper", "init", "--actor", "author", "--id", "demo", "--title", "Invented paper"]);
+  ok(r.code === 0 && r.out.ok && r.out.result.permissions === "empty: no preset", "cli: the author starts a paper with an empty permission table");
+  const p0 = parse(readFileSync(join(paper, "paper.yaml"), "utf8"));
+  ok(validate(p0).length === 0 && Object.keys(p0.permissions.cells).length === 0, "paper.yaml: valid on init, with no cells set");
+  r = cli(["kernel", "add", "--actor", "author", "--name", "kg", "--repo", "A-Viable-Fork/Knowledge-Game", "--pin", head, "--entry", "README.md", "--clone", ROOT]);
+  ok(r.code === 0 && r.out.result.pin_verified === true, "cli: kernel add checks the pin and entry against a local clone");
+  r = cli(["kernel", "add", "--actor", "author", "--name", "bad", "--repo", "A-Viable-Fork/Knowledge-Game", "--pin", head, "--entry", "no-such-file.yaml", "--clone", ROOT]);
+  ok(r.code === 1 && /does not exist/.test(r.out.error), "cli: kernel add refuses an entry the pin does not hold");
+  r = cli(["kernel", "add", "--actor", "model", "--json", JSON.stringify({ name: "other", repo: "o/r", pin: "a".repeat(40) })]);
+  ok(r.code === 1 && /denied/.test(r.out.error), "cli: a model is denied kernel add until a cell opens");
+  // the author opens one cell for models, by hand-editing the table (permissions.set is a later command)
+  const p1 = parse(readFileSync(join(paper, "paper.yaml"), "utf8"));
+  p1.permissions.cells["kernel.add"] = { model: "allow-with-reason" };
+  writeFileSync(join(paper, "paper.yaml"), emit(p1));
+  r = cli(["kernel", "add", "--actor", "model", "--actor-id", "agent-1", "--json", JSON.stringify({ name: "other", repo: "o/r", pin: "a".repeat(40) })]);
+  ok(r.code === 1 && /needs --reason/.test(r.out.error), "cli: allow-with-reason refuses without a reason");
+  r = cli(["kernel", "add", "--actor", "model", "--actor-id", "agent-1", "--reason", "the paper cites it", "--json", JSON.stringify({ name: "other", repo: "o/r", pin: "a".repeat(40) })]);
+  ok(r.code === 0 && r.out.permission.cell === "allow-with-reason" && r.out.permission.rule === "table", "cli: the same command through JSON succeeds for a model once the table allows it, with a reason");
+  r = cli(["pack", "make", "--actor", "author", "--id", "both", "--members", "kg,other", "--out", join(dir, "pack.yaml")]);
+  ok(r.code === 0 && r.out.result.pack.join === "federation" && parse(readFileSync(join(dir, "pack.yaml"), "utf8")).kernel_pack.kernels.length === 2, "cli: pack make joins by federation by default and exports a reusable pack");
+  r = cli(["pack", "make", "--actor", "author", "--id", "c", "--members", "kg,other", "--join", "compose"]);
+  ok(r.code === 1 && /host/.test(r.out.error), "cli: compose needs a host, since every other member floors to ungraded");
+  r = cli(["pack", "make", "--actor", "author", "--id", "c", "--members", "kg,nope"]);
+  ok(r.code === 1 && /no kernel named nope/.test(r.out.error), "cli: a pack names only kernels already in the paper");
+  r = cli(["pack", "make", "--actor", "author", "--id", "c", "--members", "kg", "--colour", "red"]);
+  ok(r.code === 2 && /takes no --colour/.test(r.out.error), "cli: an unknown flag is a usage error, never ignored");
+  const before = readFileSync(join(paper, "paper.yaml"), "utf8");
+  writeFileSync(join(paper, "paper.yaml"), before.replace("trellising: 1", "trellising: 1\nglyph: \"read\""));
+  r = cli(["pack", "make", "--actor", "author", "--id", "d", "--members", "kg"]);
+  ok(r.code === 1 && /unknown field glyph/.test(r.out.error), "cli: a paper.yaml with an unknown field is refused, not rewritten");
+  writeFileSync(join(paper, "paper.yaml"), before);
+  r = cli(["commands"]);
+  ok(r.code === 0 && r.out.ok && Object.keys(r.out.result).length === Object.keys(COMMANDS).length, "cli: commands lists the command set as JSON for agents");
+  const log = readFileSync(join(paper, "trellising.log.ndjson"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  ok(log.length === 11 && log.every((e) => e.command && e.actor && e.outcome && /^[0-9a-f]{64}$/.test(e.table)), "log: every command run against an existing paper is one line with its actor, outcome and table hash");
+  ok(log.filter((e) => e.outcome === "done" && e.actor.class === "model").length === 1 && log.some((e) => e.reason === "the paper cites it"), "log: the model's one allowed action carries its reason");
+  // ---- resolving references at a pin, against an invented kernel in the layout the paper repositories use ----
+  const k = join(dir, "kernel");
+  const g = (...a) => execFileSync("git", ["-C", k, ...a], { encoding: "utf8" }).trim();
+  execFileSync("git", ["init", "-q", k]);
+  const claimsV1 = "# invented kernel\nparts:\n  - {id: one, title: \"One\"}\nclaims:\n  - id: X1\n    claim: \"An invented claim.\"\n  - id: X2\n    claim: \"Another.\"\n";
+  writeFileSync(join(k, "claims.yaml"), claimsV1);
+  writeFileSync(join(k, "bank.yaml"), "entries:\n  - id: PB-001\n    text: \"An invented line.\"\n");
+  g("add", "-A"); g("-c", "user.name=check", "-c", "user.email=check@invalid", "commit", "-qm", "v1");
+  const pin1 = g("rev-parse", "HEAD");
+  writeFileSync(join(k, "claims.yaml"), claimsV1.replace(/  - id: X2\n.*\n/, ""));
+  g("add", "-A"); g("-c", "user.name=check", "-c", "user.email=check@invalid", "commit", "-qm", "v2");
+  ok(JSON.stringify([...idsFromList(claimsV1, "claims")]) === JSON.stringify(["X1", "X2"]), "kernel-read: reads list ids under claims and skips the parts above it");
+  ok(idsFromList("claims: [{id: X1}]\n", "claims").size === 0, "kernel-read: a file in another layout yields no ids, so its references show unresolved, never found");
+  const p2 = parse(readFileSync(join(paper, "paper.yaml"), "utf8"));
+  p2.kernels.push({ name: "inv", repo: "invented/kernel", pin: pin1, entry: "claims.yaml", shape: "single", bank: "bank.yaml" });
+  p2.document.parts.push({ part_id: "p1", title: "Invented", units: [{ claim: "inv:X1" }, { claim: "inv:X2" }] });
+  p2.fixed.push({ ref: "inv:PB-001" });
+  writeFileSync(join(paper, "paper.yaml"), emit(p2));
+  r = cli(["paper", "check", "--actor", "author", "--clones", `inv=${k}`]);
+  ok(r.code === 0 && r.out.result.checked === 3 && r.out.result.unresolved.length === 0, "paper check: claims and fixed statements resolve at the pin");
+  r = cli(["paper", "check", "--actor", "model", "--clones", `inv=${k}`]);
+  ok(r.code === 1 && /denied/.test(r.out.error), "paper check: a model is denied under an empty table, like every function");
+  p2.kernels[p2.kernels.length - 1].pin = g("rev-parse", "HEAD");
+  writeFileSync(join(paper, "paper.yaml"), emit(p2));
+  r = cli(["paper", "check", "--actor", "author", "--json", JSON.stringify({ clones: { inv: k } })]);
+  ok(r.code === 1 && r.out.result.unresolved.length === 1 && r.out.result.unresolved[0].ref === "inv:X2", "paper check: moving the pin past a removed claim shows exactly that reference unresolved");
+  r = cli(["paper", "check", "--actor", "author", "--clones", "other=/nonexistent"]);
+  ok(r.code === 1 && r.out.result.skipped.length === 3, "paper check: a reference it cannot read is reported unchecked and fails, never passed");
+  // ---- the scaffold: sections and the order of claims in them ----
+  const parts = () => parse(readFileSync(join(paper, "paper.yaml"), "utf8")).document.parts;
+  const n0 = parts().length;
+  r = cli(["section", "add", "--actor", "author", "--id", "s-b", "--title", "Second"]);
+  r = cli(["section", "add", "--actor", "author", "--id", "s-a", "--title", "First", "--to", "0"]);
+  ok(r.code === 0 && parts()[0].part_id === "s-a" && parts().length === n0 + 2, "section add: places a section where --to says, appending otherwise");
+  for (const c of ["inv:X1", "inv:X2"]) cli(["claim", "select", "--actor", "author", "--section", "s-a", "--claim", c]);
+  r = cli(["claim", "select", "--actor", "author", "--section", "s-a", "--claim", "inv:X1"]);
+  ok(r.code === 1 && /already in section/.test(r.out.error), "claim select: a claim appears once per section");
+  r = cli(["claim", "select", "--actor", "author", "--section", "s-a", "--claim", "ghost:X1"]);
+  ok(r.code === 1 && /no kernel named ghost/.test(r.out.error), "claim select: a reference names a kernel in the paper");
+  r = cli(["claim", "order", "--actor", "author", "--section", "s-a", "--claim", "inv:X2", "--to", "0"]);
+  ok(r.code === 0 && parts()[0].units.map((u) => u.claim).join() === "inv:X2,inv:X1", "claim order: moves a claim within its section");
+  r = cli(["claim", "order", "--actor", "author", "--section", "s-a", "--claim", "inv:X1", "--to", "end", "--into", "s-b"]);
+  ok(r.code === 0 && parts()[0].units.length === 1 && parts().find((p) => p.part_id === "s-b").units[0].claim === "inv:X1", "claim order: moves a claim into another section with --into");
+  r = cli(["claim", "order", "--actor", "author", "--section", "s-a", "--claim", "inv:X2", "--to", "5"]);
+  ok(r.code === 1 && /--to must be an index/.test(r.out.error), "claim order: an out-of-range position is refused, never clamped");
+  r = cli(["claim", "role", "--actor", "author", "--section", "s-a", "--claim", "inv:X2", "--role", "premise"]);
+  ok(r.code === 0 && parts()[0].units[0].role === "premise", "claim role: sets a role");
+  r = cli(["claim", "role", "--actor", "author", "--section", "s-a", "--claim", "inv:X2", "--role", "none"]);
+  ok(r.code === 0 && !("role" in parts()[0].units[0]), "claim role: none clears it");
+  r = cli(["section", "move", "--actor", "author", "--id", "s-a", "--to", "end"]);
+  ok(r.code === 0 && parts()[parts().length - 1].part_id === "s-a", "section move: moves a section");
+  r = cli(["claim", "order", "--actor", "model", "--section", "s-a", "--claim", "inv:X2", "--to", "0"]);
+  ok(r.code === 1 && /denied/.test(r.out.error), "claim order: a model is denied ordering under an empty table");
+  // ---- links, flags and the prose classifier ----
+  ok(prose("A claim [@inv:X1], then {{inv:PB-001}} more.") === "A claim, then more." && !classify("A b [@inv:X1].", "A b.").prose_changed && classify("A b.", "A c.").prose_changed, "classifier: reference and fixed-statement tokens are scaffold; every other character is prose");
+  // a third kernel commit rewords X1, so a link made at the first pin sees an upstream change
+  writeFileSync(join(k, "claims.yaml"), claimsV1.replace("An invented claim.", "An invented claim, reworded."));
+  g("add", "-A"); g("-c", "user.name=check", "-c", "user.email=check@invalid", "commit", "-qm", "v3");
+  const pin3 = g("rev-parse", "HEAD");
+  const p3 = parse(readFileSync(join(paper, "paper.yaml"), "utf8"));
+  p3.kernels.find((x) => x.name === "inv").pin = pin1;
+  writeFileSync(join(paper, "paper.yaml"), emit(p3));
+  const ms = join(paper, "manuscript", "s-a.md");
+  execFileSync("mkdir", ["-p", join(paper, "manuscript")]);
+  writeFileSync(ms, "# First\n\nAn invented sentence. Another one.\n\nA second paragraph.\n");
+  const clones = ["--clones", `inv=${k}`];
+  r = cli(["link", "add", "--actor", "author", "--section", "s-a", "--paragraph", "1", "--claim", "inv:X1", ...clones]);
+  ok(r.code === 0 && readFileSync(ms, "utf8").includes("Another one [@inv:X1].") && r.out.result.version_recorded, "link add: inserts the token before the closing stop and records hash and claim version");
+  r = cli(["link", "add", "--actor", "author", "--section", "s-a", "--paragraph", "2", "--claim", "inv:X1", ...clones]);
+  r = cli(["link", "add", "--actor", "author", "--section", "s-a", "--paragraph", "0", "--claim", "inv:X1", ...clones]);
+  r = cli(["flag", "list", "--actor", "author", ...clones]);
+  ok(r.code === 0 && r.out.result.flags.length === 0, "link add: inserting a token ahead of two others renumbers their links, and nothing is flagged");
+  r = cli(["link", "add", "--actor", "author", "--section", "s-a", "--paragraph", "1", "--claim", "inv:NOPE", ...clones]);
+  ok(r.code === 1 && /not in inv/.test(r.out.error), "link add: a claim the kernel lacks at its pin is refused");
+  writeFileSync(ms, readFileSync(ms, "utf8").replace("A second paragraph", "A second, edited paragraph"));
+  r = cli(["flag", "list", "--actor", "author", ...clones]);
+  const fl = r.out.result.flags;
+  ok(fl.length === 1 && fl[0].kind === "passage-edited" && fl[0].paragraph === 2 && fl[0].grade === "alert", "flag list: editing a linked paragraph's prose raises one passage-edited alert on that link only");
+  writeFileSync(ms, readFileSync(ms, "utf8").replace("edited paragraph [@inv:X1].", "edited paragraph[@inv:X1]."));
+  r = cli(["flag", "clear", "--actor", "author", "--section", "s-a", "--claim", "inv:X1", "--occurrence", "2", "--keep", "yes", ...clones]);
+  r = cli(["flag", "list", "--actor", "author", ...clones]);
+  ok(r.code === 0 && r.out.result.flags.length === 0, "flag clear: --keep yes re-confirms the link and the flag is gone; moving a token within its paragraph raises nothing");
+  const p4 = parse(readFileSync(join(paper, "paper.yaml"), "utf8"));
+  p4.kernels.find((x) => x.name === "inv").pin = pin3;
+  writeFileSync(join(paper, "paper.yaml"), emit(p4));
+  r = cli(["flag", "list", "--actor", "author", ...clones]);
+  ok(r.out.result.flags.length === 3 && r.out.result.flags.every((f) => f.kind === "upstream-changed"), "flag list: moving the pin past a reworded claim flags every link to it as upstream-changed");
+  r = cli(["flag", "list", "--actor", "author"]);
+  ok(r.out.result.flags.length === 0 && r.out.result.upstream_unchecked.includes("inv"), "flag list: without a clone, upstream changes go unchecked and the result says so");
+  const before3 = readFileSync(ms, "utf8");
+  r = cli(["flag", "clear", "--actor", "author", "--section", "s-a", "--claim", "inv:X1", "--occurrence", "0", "--keep", "no"]);
+  ok(r.code === 0 && prose(readFileSync(ms, "utf8")) === prose(before3) && (readFileSync(ms, "utf8").match(/\[@inv:X1\]/g) || []).length === 2, "flag clear: --keep no removes the token and its link and leaves the prose as it was");
+  for (const n of ["0", "1"]) cli(["link", "confirm", "--actor", "author", "--section", "s-a", "--claim", "inv:X1", "--occurrence", n, ...clones]);
+  r = cli(["flag", "list", "--actor", "author", ...clones]);
+  ok(r.out.result.flags.length === 0, "link confirm: confirming at the new pin clears upstream flags, and the removal renumbered the rest");
+  writeFileSync(ms, readFileSync(ms, "utf8").replace("A second", "A typed [@inv:X2] second"));
+  r = cli(["flag", "list", "--actor", "author", ...clones]);
+  ok(r.out.result.flags.some((f) => f.kind === "unrecorded"), "flag list: a token typed by hand with no ledger entry is flagged unrecorded");
+  // ---- the permission table, changed through its own command and journaled ----
+  r = cli(["permissions", "set", "--actor", "model", "--function", "link.add", "--for", "model", "--cell", "allow"]);
+  ok(r.code === 1 && /denied/.test(r.out.error), "permissions set: a model cannot open the table under an empty table");
+  r = cli(["permissions", "set", "--actor", "author", "--function", "claim.order", "--for", "model", "--cell", "allow-with-reason"]);
+  ok(r.code === 0 && r.out.result.changes.length === 1, "permissions set: the author sets one cell");
+  const presetFile = join(dir, "preset.yaml");
+  writeFileSync(presetFile, emit({ cells: { "link.add": { model: "allow" }, "prose.write": { model: "deny", collaborator: "deny" } } }));
+  r = cli(["permissions", "set", "--actor", "author", "--preset", presetFile]);
+  ok(r.code === 0 && r.out.result.changes.length === 3, "permissions set: a preset file imports several cells at once");
+  const jl = readFileSync(join(paper, "permissions.journal.ndjson"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const lines = readFileSync(join(paper, "permissions.journal.ndjson"), "utf8").trim().split("\n");
+  ok(jl.length === 2 && jl[0].prev === null && jl[1].prev === createHash("sha256").update(lines[0]).digest("hex") && jl[1].table_before === jl[0].table_after, "permissions journal: every change is a line chained to the one before, with the table hash before and after");
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+
+console.log(H);
+console.log(fails ? `CHECK-TRELLISING: ${fails} failure(s)` : "CHECK-TRELLISING: PASS");
+process.exit(fails ? 1 : 0);
