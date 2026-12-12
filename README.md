@@ -1,10 +1,10 @@
 # The Knowledge Game
 
-A mobile feed you can point at a community of typed, graded claims: scroll it, question it, contribute to it, or found a community of your own. The first app for the [EpiStack protocol](https://github.com/A-Viable-Fork/epistack).
+The hub for interfaces over the [EpiStack protocol](https://github.com/A-Viable-Fork/epistack): every way of reading, ranking, mapping or writing against a typed, graded claim graph lives here as one surface among several, over one vendored kernel and one membrane. The first surface is a mobile feed you can point at a community of claims: scroll it, question it, contribute to it, or found a community of your own. The Atlas starfield (`native/`) maps essays as galaxies of claims. A writing desk, where a paper is scaffolded from kernels and written against them, is designed in A-Viable-Fork/Research_OS and planned here.
 
-The kernel runs on your device. When this app shows you a claim's standing, nothing decided it for you: your phone fetched the community's snapshot, verified its hash, and recomputed every grade from the claim's own support structure. There is no server that could lie to you, because there is no server.
+The kernel runs on your device. When a surface shows you a claim's standing, nothing decided it for you: your device fetched the community's snapshot, verified its hash, and recomputed every grade from the claim's own support structure. No server computes a grade, so no server could lie to you about one. A surface may use a server for something else (a declared call to an outside service, live collaboration), declared in `manifests/network.json` like every other destination.
 
-The app is a static web app that installs from the browser menu, wrapped for Android as a Trusted Web Activity over the same deployment. Browsing requires no account, ever. The machinery is general: a community is data (a snapshot, a card, its parameters and its own check), and the app reads any community published in that form.
+The feed is a static web app that installs from the browser menu, wrapped for Android as a Trusted Web Activity over the same deployment. Browsing requires no account, ever. The machinery is general: a community is data (a snapshot, a card, its parameters and its own check), and every surface reads any community published in that form.
 
 Where it is served, which communities are founded, and what is built against the specification are in [`trellis/status-ledger.md`](trellis/status-ledger.md), the single source of build truth; open gaps are in [`trellis/sorry-ledger.md`](trellis/sorry-ledger.md). The design is [`docs/specification.md`](docs/specification.md), governed by [`trellis/governing-trellis.md`](trellis/governing-trellis.md).
 

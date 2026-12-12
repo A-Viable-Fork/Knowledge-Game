@@ -26,7 +26,7 @@ const STORE = {
       contributor_id: "P-registry-founder",
       declared_grade: "constitutive",
       interface_identity: "04f40896e5b970e9f97bac5a4de0f9912c0b2e230639910599e0162ec05cd76e",
-      required_oracle: "b9d9dd34ed157ea459417d95a7ba6fdcf0f0861bebf55d41672da8e7c8e72fbf",
+      required_oracle: "48b89f86bf8cd71c39c1eb5ca9fa7ef3c738cc3db4f5593a73eda7f854338d40",
       ceiling_statement: "Passing this oracle warrants the token set is complete, monotonic, and legible; it does not warrant the skin is beautiful, on-brand, or preferred by any reader."
     },
     {
@@ -84,7 +84,7 @@ const STORE = {
       source_id: "S-registry-oracles",
       contributor_id: "P-registry-founder",
       declared_grade: "checked",
-      artifact_hash: "fcbd040078cbe76779145c655c2e034040d25bb2868a7a25a9dabb1f5446a8f6",
+      artifact_hash: "2d7bf6e6f996c18c533fbb6d4b264416db86f6ff7cb11c328bf27e802512c0eb",
       contract_hash: "72d2dcbed62e3e50166183a247fd75a2921f22824a06398283a86a1786a9e04d",
       checking_records: [
         { checker_id: "api/skin-conformance.js#checkSkinConformance", method_class: "direct-measurement", method: "78 numeric assertions re-run live against \"ledger\"'s own token set, this run: pass=true", checked_at_state: "this-deployment@working-tree", outcome: "confirms", independence: "distinct-party" }
@@ -110,7 +110,7 @@ const STORE = {
       source_id: "S-registry-ci-only",
       contributor_id: "P-registry-founder",
       declared_grade: "checked",
-      artifact_hash: "4264605de9ada34dc528633d5596da458d4de5da3ccfdbd522aecb9f4e031887",
+      artifact_hash: "18b6d214fa616f5018b1f73b444002f453669535b6855214e2b7246d8e970801",
       contract_hash: "fd2d7243b40118b246a76b61ee71d9c4ef7f5992c780e6653a74f53e79e2e380",
       checking_records: [
         { checker_id: "build/check-conformance-read.mjs + build/check-conformance-write.mjs", method_class: "direct-measurement", method: "the independent-minimal-client conformance pair, CI-only: recomputable in this repository by running both scripts, never app-run", checked_at_state: "this-deployment@working-tree", outcome: "confirms", independence: "distinct-party" }
@@ -123,7 +123,7 @@ const STORE = {
       source_id: "S-registry-ci-only",
       contributor_id: "P-registry-founder",
       declared_grade: "checked",
-      artifact_hash: "8ca8ee0f0bd043c80544536b5c5bb4bac17475d5023f7af82a84ab6975b3106a",
+      artifact_hash: "e7336e22135060a0f6955e0526722c4a56db63a37a8ee7f1744d79b4ac173cd1",
       contract_hash: "fd2d7243b40118b246a76b61ee71d9c4ef7f5992c780e6653a74f53e79e2e380",
       checking_records: [
         { checker_id: "build/check-conformance-read.mjs + build/check-conformance-write.mjs", method_class: "direct-measurement", method: "the independent-minimal-client conformance pair, CI-only: recomputable in this repository by running both scripts, never app-run", checked_at_state: "this-deployment@working-tree", outcome: "confirms", independence: "distinct-party" }
@@ -136,7 +136,7 @@ const STORE = {
       source_id: "S-registry-ci-only",
       contributor_id: "P-registry-founder",
       declared_grade: "checked",
-      artifact_hash: "9b1aa491b760dfbe439cf954f7454419c61579e49f4cd9de19e60a95b114eda8",
+      artifact_hash: "ee8a37af7bfbeac3ff690baa3c59827d2b5b64d4f970b0492e9f289b07a53c44",
       checking_records: [
         { checker_id: "build/check-vault.mjs", method_class: "direct-measurement", method: "off-means-off and absence-is-empty assertions, CI-only: recomputable in this repository by running the script", checked_at_state: "this-deployment@working-tree", outcome: "confirms", independence: "distinct-party" }
       ]
