@@ -177,7 +177,22 @@ Later entries win: your default, then a rule by the kernel's `document.domain`, 
 that document id, then your own star shapes for every galaxy, then for that document. Shapes are
 `disc`, `half-disc`, `ring`, `cross`, `outer-ring` and `diamond`; a choice that gives two states one
 shape is refused, the galaxy keeps your default theme, and the load report says which pair. Installed:
-`galaxy` and `star-chart`. The settings live with you, never in a kernel file.
+`galaxy`, `star-chart` and `islands`. The settings live with you, never in a kernel file.
+
+`islands` (`assets/themes/islands.json`) is a light map: dark ink on cream land in a pale sea, no
+glow, no dust and no tonemapper. Its `land` section, which other themes leave out, names the sea,
+the land fill, the coast colour and width, and the province tints (at least four, laid over the
+fill at `tint_alpha`). The geometry is `islands.rs`: a galaxy's land and coast, and a province per
+part. `province_colours` gives provinces that share a land border different tints, read from the
+cells' land-border records. In the contrast check the ground under every other layer is then the
+tinted land where a point is on land and the sea elsewhere; themes without land keep the open sky
+and their findings. `tests/islands_theme.rs` checks that the theme validates and a palette of three
+tints is refused, that neighbouring provinces differ (the golden kernels give each part an island of
+its own, so the larger invented kernels INVT13 and INVT14 are where provinces touch), that every
+tint over the fill is at least 15 apart in CIE L*a*b* (Delta E 1976) from every state colour, so a
+province never reads as a claim state, and that text over land passes with nothing short; each
+against a broken fixture. The app lists the theme but draws only stars over the sea until it draws
+the land; the coast line is not in the contrast model.
 
 ## Open questions this code does not settle
 
