@@ -398,13 +398,14 @@ impl Theme {
         }
         if let Some(land) = &self.land {
             e.extend(land_rules(land));
+            e.extend(crate::conformance::tint_state_clashes(self));
         }
         if e.is_empty() { Ok(()) } else { Err(e) }
     }
 }
 
-/// What a land section breaks: too few province tints, a tint alpha outside 0..1, a coast with no
-/// width.
+/// What a land section breaks on its own: too few province tints, a tint alpha outside 0..1, a coast
+/// with no width. A tint too close to a state's colour is `conformance::tint_state_clashes`.
 fn land_rules(l: &Land) -> Vec<String> {
     let mut e = Vec::new();
     if l.provinces.len() < MIN_PROVINCE_TINTS {

@@ -495,6 +495,43 @@ pub fn check_panels(t: &Theme) -> Vec<Finding> {
         .collect()
 }
 
+/// How far apart in CIE L*a*b* (Delta E 1976) every province tint, laid over the land fill, must
+/// stay from every state's colour, so a province never reads as a claim state.
+pub const TINT_STATE_DELTA_E: f32 = 15.0;
+
+/// CIE L*a*b* of a linear sRGB colour, D65 white.
+pub fn lab(l: [f32; 3]) -> [f32; 3] {
+    let x = (0.4124564 * l[0] + 0.3575761 * l[1] + 0.1804375 * l[2]) / 0.95047;
+    let y = 0.2126729 * l[0] + 0.7151522 * l[1] + 0.0721750 * l[2];
+    let z = (0.0193339 * l[0] + 0.1191920 * l[1] + 0.9503041 * l[2]) / 1.08883;
+    let d = 6.0f32 / 29.0;
+    let f = |t: f32| if t > d * d * d { t.cbrt() } else { t / (3.0 * d * d) + 4.0 / 29.0 };
+    [116.0 * f(y) - 16.0, 500.0 * (f(x) - f(y)), 200.0 * (f(y) - f(z))]
+}
+
+/// Delta E 1976 between two linear sRGB colours: their distance in CIE L*a*b*.
+pub fn delta_e(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let (p, q) = (lab(a), lab(b));
+    ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt()
+}
+
+/// Every province tint that, over the land fill, sits within `TINT_STATE_DELTA_E` of a state's
+/// colour, one sentence per pair; empty for a theme with no land section.
+pub fn tint_state_clashes(t: &Theme) -> Vec<String> {
+    let Some(land) = &t.land else { return Vec::new() };
+    let mut e = Vec::new();
+    for (i, tint) in land.provinces.iter().enumerate() {
+        let shown = over(lin(land.fill), lin(*tint), land.tint_alpha);
+        for s in crate::tokens::StateName::ALL {
+            let d = delta_e(shown, lin(t.style(s).color));
+            if d < TINT_STATE_DELTA_E {
+                e.push(format!("land.provinces[{i}] over the land fill is {d:.1} from the {} colour, under {TINT_STATE_DELTA_E} (Delta E 1976): a province would read as a {} claim", s.name(), s.name()));
+            }
+        }
+    }
+    e
+}
+
 /// Whether a theme's sky is light, so the panels take egui's light defaults.
 pub fn is_light(t: &Theme) -> bool {
     luminance(lin(t.sky.background)) > 0.18
