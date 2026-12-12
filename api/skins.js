@@ -11,6 +11,11 @@
 //   in that variant, since a dark surface reasonably re-anchors the axis so the peak grade is the
 //   brightest thing in the room rather than the darkest). resolveVariant(skin, prefersDark) -> "light"
 //   | "dark". tokensFor(skinId, variant) -> the token object, or null if either name is unknown.
+//   highContrastTokensFor(skinId, variant) -> that variant with every HIGH_CONTRAST_PAIRS text token
+//   at HIGH_CONTRAST_FLOOR (7:1) or better, derived by deriveHighContrast and never stored inside
+//   skin.variants; highContrastFailures(tokens) -> the pairs under the floor. SYSTEM_COLOR_TOKENS maps
+//   every colour role to a CSS system colour for forced-colours mode. contrastRatio, relativeLuminance,
+//   hexToRgb, rgbToHex and mixHex are the colour arithmetic these use.
 // Invariant: PURE. No DOM, no storage, no network; applying a skin's tokens to the document is
 //   periphery/skin-apply.js's job, never this module's. build/check-skins.mjs imports this registry
 //   directly (the same object the runtime applies), never a parallel description of it, so the check
@@ -111,3 +116,103 @@ export function resolveVariant(skinId, prefersDark) {
   if (!skin) return "light";
   return prefersDark && skin.variants.dark ? "dark" : "light";
 }
+
+// ---- colour arithmetic (WCAG 2.2 relative luminance and contrast; CIE L*) ----
+// api/skin-conformance.js keeps its own private copy of this arithmetic because the registry pins that
+// file's hash; these exports serve the high-contrast derivation, the presets and api/base16.js.
+
+export function hexToRgb(hex) {
+  const m = /^#([0-9a-f]{6})$/i.exec(String(hex).trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+export function rgbToHex({ r, g, b }) {
+  const c = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0");
+  return `#${c(r)}${c(g)}${c(b)}`;
+}
+function linearize(c) {
+  const v = c / 255;
+  return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+}
+export function relativeLuminance(hex) {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return null;
+  return 0.2126 * linearize(rgb.r) + 0.7152 * linearize(rgb.g) + 0.0722 * linearize(rgb.b);
+}
+export function contrastRatio(hexA, hexB) {
+  const la = relativeLuminance(hexA), lb = relativeLuminance(hexB);
+  if (la === null || lb === null) return null;
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+// a straight sRGB mix toward `target`; each channel moves monotonically, so luminance does too
+export function mixHex(hex, target, t) {
+  const a = hexToRgb(hex), b = hexToRgb(target);
+  if (!a || !b) return null;
+  return rgbToHex({ r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t });
+}
+
+// ---- high contrast (followed when the system reports prefers-contrast: more) ----
+// A high-contrast variant is derived from a skin's own variant, never stored inside skin.variants:
+// the registry community pins sha256(JSON.stringify(skin.variants)) for every shipped skin. Only
+// colour tokens move; radius, motion, padding and font stay the skin's own.
+
+export const HIGH_CONTRAST_FLOOR = 7;
+// [text token, the surface it is read on]. focus is also link and current-tab text in app/style.css.
+export const HIGH_CONTRAST_PAIRS = [
+  ["ink", "card-bg"], ["ink", "paper"],
+  ["ink-muted", "card-bg"], ["ink-muted", "paper"],
+  ["danger", "card-bg"], ["danger", "paper"],
+  ["focus", "card-bg"], ["focus", "paper"],
+  ["on-accent", "focus"],
+];
+const LINE_FLOOR = 3; // WCAG 2.2 SC 1.4.11, non-text contrast for borders
+
+export function highContrastFailures(tokens) {
+  const out = [];
+  for (const [fg, bg] of HIGH_CONTRAST_PAIRS) {
+    const ratio = contrastRatio(tokens[fg], tokens[bg]);
+    if (ratio === null || ratio < HIGH_CONTRAST_FLOOR) out.push({ fg, bg, ratio: ratio === null ? 0 : ratio });
+  }
+  return out;
+}
+
+// the smallest step toward `target` (in 1/100ths) that lifts `hex` to `floor` against every surface
+function pushUntil(hex, target, surfaces, floor) {
+  for (let i = 0; i <= 100; i++) {
+    const c = mixHex(hex, target, i / 100);
+    if (surfaces.every((s) => contrastRatio(c, s) >= floor)) return c;
+  }
+  return target;
+}
+
+export function deriveHighContrast(tokens) {
+  const darkSurface = relativeLuminance(tokens["card-bg"]) < 0.18;
+  const away = darkSurface ? "#ffffff" : "#000000"; // where text moves
+  const toward = darkSurface ? "#000000" : "#ffffff"; // where surfaces move
+  const out = { ...tokens };
+  // surfaces first: far enough from the text extreme that 7:1 has headroom
+  for (const s of ["paper", "card-bg"]) out[s] = pushUntil(tokens[s], toward, [away], 9);
+  const surfaces = [out.paper, out["card-bg"]];
+  for (const role of ["ink", "ink-muted", "danger"]) out[role] = pushUntil(tokens[role], away, surfaces, HIGH_CONTRAST_FLOOR);
+  out.focus = pushUntil(tokens.focus, away, surfaces, HIGH_CONTRAST_FLOOR);
+  // button text sits on the focus fill; it takes the surface side, as far as it must go
+  out["on-accent"] = pushUntil(tokens["on-accent"], toward, [out.focus], HIGH_CONTRAST_FLOOR);
+  out.line = pushUntil(tokens.line, away, [out["card-bg"]], LINE_FLOOR);
+  return out;
+}
+
+export function highContrastTokensFor(skinId, variant) {
+  const tokens = tokensFor(skinId, variant);
+  return tokens ? deriveHighContrast(tokens) : null;
+}
+
+// ---- forced colours (followed when the system reports forced-colors: active) ----
+// Every colour token hands over to the system palette; the grade scale collapses to text colour, which
+// is safe because the grade word, never the dot, carries the grade (build/check-skins.mjs).
+export const SYSTEM_COLOR_TOKENS = {
+  paper: "Canvas", "card-bg": "Canvas", ink: "CanvasText", "ink-muted": "CanvasText", line: "CanvasText",
+  focus: "Highlight", danger: "CanvasText", "on-accent": "HighlightText",
+  ...Object.fromEntries(GRADE_ROLES.map((r) => [r, "CanvasText"])),
+  "focus-ring-shadow": "none",
+};

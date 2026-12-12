@@ -50,6 +50,16 @@
   }
 }
 
+/* Forced colours (Windows High Contrast and the like): the system palette governs. periphery/skin-
+   apply.js hands every colour token to a system colour; this block removes what is decoration only,
+   so no background image or shadow survives, and gives the target card and the grade dot a
+   system-coloured edge in place of the colour they lose. */
+@media (forced-colors: active) {
+  *, *::before, *::after { background-image: none !important; box-shadow: none !important; text-shadow: none !important; }
+  .card[data-target="true"] { outline: 2px solid Highlight; outline-offset: 2px; }
+  .grade-dot { border: 1px solid CanvasText; }
+}
+
 * { box-sizing: border-box; }
 
 html, body {
