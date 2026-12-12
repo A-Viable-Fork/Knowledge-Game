@@ -23,6 +23,7 @@
 pub mod conformance;
 pub mod glow;
 pub mod marks;
+pub mod islands;
 pub mod ornament;
 pub mod registry;
 pub mod resolve;
