@@ -11,6 +11,10 @@
       1.0,
       1.0,
       1.0
+    ],
+    "star_alpha": [
+      0.08,
+      0.3
     ]
   },
   "text": {
@@ -22,6 +26,11 @@
     "meta": "#a7b0d6",
     "ink": "#eef2ff",
     "muted": "#a7b0d6"
+  },
+  "text_alpha": {
+    "prose": 0.85,
+    "meta": 0.8,
+    "inactive": 0.4
   },
   "states": {
     "read": {
@@ -63,7 +72,19 @@
       0.87,
       0.9,
       1.0
+    ],
+    "dust_alpha": [
+      0.15,
+      0.5
     ]
+  },
+  "marks": {
+    "halo_alpha": 0.5,
+    "halo_boost": 1.6,
+    "core_boost": 2.2,
+    "held_boost": 1.8,
+    "focus_boost": 1.5,
+    "inactive_alpha": 0.12
   },
   "edges": {
     "line": "#8fb8ff",
@@ -103,5 +124,6 @@
       "zoom_parallax": 0.0,
       "drift": 0.0
     }
-  }
+  },
+  "render": { "tonemapping": "tony_mc_mapface", "bloom": 0.3 }
 }

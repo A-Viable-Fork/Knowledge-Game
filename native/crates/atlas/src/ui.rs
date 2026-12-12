@@ -91,7 +91,7 @@ fn frame(p: Pal) -> egui::Frame {
     egui::Frame::new().fill(p.panel).stroke(egui::Stroke::new(1.0, p.rule)).corner_radius(10).inner_margin(12)
 }
 
-pub fn setup_fonts(mut contexts: EguiContexts, themes: Res<Themes>, mut done: Local<bool>) {
+pub fn setup_fonts(mut contexts: EguiContexts, mut done: Local<bool>) {
     if *done {
         return;
     }
@@ -101,21 +101,31 @@ pub fn setup_fonts(mut contexts: EguiContexts, themes: Res<Themes>, mut done: Lo
         egui::FontData::from_static(include_bytes!("../../../assets/fonts/RedHatText-Regular.ttf")),
         vec![egui::epaint::text::InsertFontFamily { family: egui::FontFamily::Proportional, priority: egui::epaint::text::FontPriority::Highest }],
     ));
-    let mut v = egui::Visuals::dark();
-    // Text colour through the widget strokes, so a RichText colour (the ladder's dark label) wins.
+    // panels open and close at once; a bottom-anchored area that animates its height draws a stale copy
+    ctx.all_styles_mut(|s| s.animation_time = 0.0);
+    *done = true;
+}
+
+/// Panel colours from the default theme, set again whenever the theme switches. A light sky
+/// takes egui's light visuals underneath, so any colour the theme leaves unset still reads.
+pub fn apply_visuals(mut contexts: EguiContexts, themes: Res<Themes>, mut seen: Local<Option<u32>>) {
+    if *seen == Some(themes.epoch) {
+        return;
+    }
+    let Ok(ctx) = contexts.ctx_mut() else { return };
     let t = &themes.sky;
+    let mut v = if atlas_theme::conformance::is_light(t) { egui::Visuals::light() } else { egui::Visuals::dark() };
+    // Text colour through the widget strokes, so a RichText colour (the ladder's dark label) wins.
     v.widgets.noninteractive.fg_stroke.color = c32(t.text.ink);
     v.widgets.inactive.fg_stroke.color = c32(t.text.ink);
     v.panel_fill = pre(t.panel.fill);
     v.window_fill = pre(t.panel.fill);
-    // A selected chip keeps light text on a deep blue fill, readable against the ink colour.
+    // A selected chip keeps its text readable on the selection fill; the contrast check holds it.
     v.selection.bg_fill = c32(t.panel.selection);
     v.selection.stroke = egui::Stroke::new(1.0, c32(t.text.ink));
     v.widgets.inactive.weak_bg_fill = pre(t.panel.chip);
     ctx.set_visuals(v);
-    // panels open and close at once; a bottom-anchored area that animates its height draws a stale copy
-    ctx.all_styles_mut(|s| s.animation_time = 0.0);
-    *done = true;
+    *seen = Some(themes.epoch);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -241,6 +251,12 @@ pub fn panels(
                     view_for(&atlas.0, gi, pi, i, &vp, u.card_open)
                 });
             }
+        }
+        ui.add_space(8.0);
+        // the default theme; T does the same from the keyboard
+        let t = egui::RichText::new(format!("Theme: {}", themes.sky.name)).size(12.0).color(c32(pal.muted));
+        if ui.add(egui::Button::new(t).wrap_mode(egui::TextWrapMode::Extend).fill(pal.panel).min_size(egui::vec2(96.0, 22.0))).on_hover_text("Next theme (T)").clicked() {
+            u.switch_theme = Some(themes.next_name());
         }
     });
 

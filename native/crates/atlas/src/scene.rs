@@ -10,9 +10,10 @@
 use crate::state::*;
 use atlas_core::kernel::Glyph;
 use atlas_core::state::claim_state;
-use atlas_theme::{Shape, StarInput, ornament};
+use atlas_theme::glow::{self, GlowKind};
+use atlas_theme::{Shape, StarInput, marks, ornament};
 use std::collections::BTreeMap;
-use atlas_core::layout::{Face, LH, Lcg, Role, SZ};
+use atlas_core::layout::{Face, LH, Lcg, Role};
 use atlas_core::world::ClaimKey;
 use atlas_core::zoom::{self, smoothstep};
 use bevy::asset::RenderAssetUsages;
@@ -120,7 +121,7 @@ fn tex(images: &mut Assets<Image>, f: impl Fn(f32, f32) -> f32) -> Handle<Image>
 }
 
 pub fn make_textures(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
-    let glow = tex(&mut images, |dx, dy| (1.0 - (dx * dx + dy * dy).sqrt()).max(0.0).powf(2.2));
+    let glow = tex(&mut images, glow::falloff);
     let shapes = Shape::ALL.iter().map(|s| (*s, tex(&mut images, |dx, dy| s.alpha(dx, dy)))).collect();
     commands.insert_resource(Textures { glow, shapes });
 }
@@ -140,6 +141,37 @@ pub fn spawn_background(mut commands: Commands, tx: Res<Textures>) {
     }
 }
 
+/// Everything drawn in a galaxy's theme, despawned and drawn again when the theme switches.
+type DrawnByTheme = Or<(With<GalaxyGlow>, With<ArmDust>, With<RunText>, With<StarSprite>)>;
+
+/// Switch the default theme, from the panels or the T key: every galaxy is drawn again in it,
+/// except those a domain or kernel setting gives a theme of their own.
+#[allow(clippy::too_many_arguments)]
+pub fn switch_theme(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut themes: ResMut<Themes>,
+    mut ui: ResMut<Ui>,
+    mut spawned: ResMut<Spawned>,
+    mut clear: ResMut<ClearColor>,
+    drawn: Query<Entity, DrawnByTheme>,
+) {
+    let want = ui.switch_theme.take().or_else(|| keys.just_pressed(KeyCode::KeyT).then(|| themes.next_name()));
+    let Some(name) = want else { return };
+    if name == themes.sky.name {
+        return;
+    }
+    if let Err(e) = themes.switch_to(&name) {
+        ui.notices.push(e);
+        return;
+    }
+    for e in &drawn {
+        commands.entity(e).despawn();
+    }
+    spawned.0 = 0;
+    clear.0 = col(themes.sky.sky.background);
+}
+
 /// Resolve a theme for every galaxy added since the last frame, before it is spawned.
 pub fn resolve_themes(atlas: Res<AtlasRes>, mut themes: ResMut<Themes>, mut ui: ResMut<Ui>) {
     if themes.per_galaxy.len() < atlas.0.galaxies.len() {
@@ -154,26 +186,17 @@ pub fn spawn_galaxies(mut commands: Commands, atlas: Res<AtlasRes>, themes: Res<
         let g = &a.galaxies[gi];
         let th = themes.of(gi);
         let (cx, cy) = g.center;
-        let r = g.layout.radius;
-        // soft core glow and arms
-        commands.spawn((
-            Sprite { image: tx.glow.clone(), color: col(th.glow.core).with_alpha(0.0), custom_size: Some(Vec2::splat(r * 3.2)), ..default() },
-            Transform::from_xyz(cx, -cy, -40.0),
-            GalaxyGlow { galaxy: gi, base_alpha: th.glow.core_alpha },
-        ));
-        for p in &g.layout.parts {
-            let (tx_, ty_) = (p.x + 45.0, p.y + 10.0);
-            for s in 1..=7 {
-                let t = s as f32 / 8.0;
-                // bend the arm a little, like a spiral
-                let bend = 0.35 * (1.0 - t) * t;
-                let (bx, by) = (tx_ * t - ty_ * bend, ty_ * t + tx_ * bend);
-                commands.spawn((
-                    Sprite { image: tx.glow.clone(), color: col(th.glow.arm).with_alpha(0.0), custom_size: Some(Vec2::splat(r * (0.75 - 0.4 * t))), ..default() },
-                    Transform::from_xyz(cx + bx, -(cy + by), -39.0),
-                    GalaxyGlow { galaxy: gi, base_alpha: th.glow.arm_alpha },
-                ));
-            }
+        // soft core glow and arms, as the contrast check composites them
+        for s in glow::glow_sprites(&g.layout) {
+            let (c, base, z) = match s.kind {
+                GlowKind::Core => (th.glow.core, th.glow.core_alpha, -40.0),
+                GlowKind::Arm => (th.glow.arm, th.glow.arm_alpha, -39.0),
+            };
+            commands.spawn((
+                Sprite { image: tx.glow.clone(), color: col(c).with_alpha(0.0), custom_size: Some(Vec2::splat(s.diameter)), ..default() },
+                Transform::from_xyz(cx + s.x, -(cy + s.y), z),
+                GalaxyGlow { galaxy: gi, base_alpha: base },
+            ));
         }
         let dust = ornament::by_name(&th.ornament).map(|f| f(&g.layout, &g.kernel.document.id)).unwrap_or_default();
         for d in &dust {
@@ -254,7 +277,7 @@ pub fn update_text(
         let run = &g.layout.runs[rt.run];
         let mut al = alphas[run.level as usize];
         if run.role == Role::Thesis {
-            al *= smoothstep(0.3, 0.5, k);
+            al *= zoom::thesis_fade(k);
         }
         let px = run.size * k;
         let (cx, cy) = g.center;
@@ -291,15 +314,15 @@ pub fn update_text(
             Role::Thesis => (th.text.thesis, 1.0),
             Role::PartTitle | Role::Heading => (th.text.heading, 1.0),
             Role::Summary => (th.text.summary, 1.0),
-            Role::Prose => (th.text.prose, 0.85),
-            Role::Meta(_) => (th.text.meta, 0.8),
+            Role::Prose => (th.text.prose, th.text_alpha.prose),
+            Role::Meta(_) => (th.text.meta, th.text_alpha.meta),
             Role::Claim(ci) => {
                 let key = ClaimKey { galaxy: rt.galaxy, claim: ci };
                 if a.shown(key, ui.os) {
                     let c = a.claim(key);
                     (if ui.focus == Some(key) { th.focus } else { th.star(StarInput { state: claim_state(c), held: c.held }).color }, 1.0)
                 } else {
-                    (th.text.prose, 0.4)
+                    (th.text.prose, th.text_alpha.inactive)
                 }
             }
         };
@@ -325,7 +348,6 @@ pub fn update_stars(
     let t = time.elapsed_secs();
     let view = cam.view_rect(&vp);
     let margin = 60.0 / k;
-    let r0 = (SZ[4] * 0.36 * k).clamp(1.6, 16.0);
     for (s, mut sp, mut vis, tf) in &mut q {
         let (x, y) = (tf.translation.x, -tf.translation.y);
         let shown = a.shown(s.key, ui.os);
@@ -348,26 +370,23 @@ pub fn update_stars(
         let c = a.claim(s.key);
         let th = themes.of(s.key.galaxy);
         let amb = th.ambient(ui.reduced_motion);
-        let r = r0 * (0.85 + 0.28 * s.weight.sqrt()).min(2.6) * if focus { 1.5 } else { 1.0 };
-        let tw = (1.0 - amb.twinkle) + amb.twinkle * (t / 0.7 + s.phase).sin();
-        let dim = if shown { 1.0 } else { 0.12 };
-        let base = col(th.star(StarInput { state: claim_state(c), held: c.held }).color).to_linear();
-        let (px, col) = match s.layer {
-            StarLayer::Glow => (r * 8.0, LinearRgba { alpha: 0.5 * tw * dim, ..base * 1.6 }),
-            StarLayer::Core => (r * 2.0, LinearRgba { alpha: tw * dim, ..base * 2.2 }),
-            StarLayer::Held => {
-                let pulse = (1.0 - amb.pulse) + amb.pulse * (t / 0.3).sin();
-                ((r + 5.0) * 2.4, LinearRgba { alpha: pulse, ..col(th.states.held.color).to_linear() * 1.8 })
-            }
-            StarLayer::Focus => ((r + 3.0) * 2.4, LinearRgba { alpha: 1.0, ..col(th.focus).to_linear() * 1.5 }),
+        let r = marks::star_r(k, s.weight, focus);
+        let tw = marks::wave(amb.twinkle, t / 0.7 + s.phase);
+        let input = StarInput { state: claim_state(c), held: c.held };
+        let m = match s.layer {
+            StarLayer::Glow => marks::halo(th, input, r, tw, shown),
+            StarLayer::Core => marks::core(th, input, r, tw, shown),
+            StarLayer::Held => marks::held(th, r, marks::wave(amb.pulse, t / 0.3)),
+            StarLayer::Focus => marks::focus(th, r),
         };
-        sp.custom_size = Some(Vec2::splat(px / k));
-        sp.color = Color::LinearRgba(col);
+        sp.custom_size = Some(Vec2::splat(m.px / k));
+        sp.color = Color::LinearRgba(LinearRgba::new(m.rgb[0], m.rgb[1], m.rgb[2], m.alpha));
     }
 }
 
 pub fn update_glow(
     atlas: Res<AtlasRes>,
+    themes: Res<Themes>,
     cam: Res<Cam>,
     ui: Res<Ui>,
     mut glows: Query<(&GalaxyGlow, &mut Sprite), Without<ArmDust>>,
@@ -376,20 +395,20 @@ pub fn update_glow(
     let a = &atlas.0;
     let k = cam.k;
     // glows fade as you zoom into the text, so they never wash out reading
-    let ga = 1.0 - smoothstep(4.0, 30.0, k);
+    let ga = glow::glow_fade(k);
     for (g, mut sp) in &mut glows {
         let al = if a.live(g.galaxy, ui.os) { g.base_alpha * ga } else { 0.0 };
         sp.color.set_alpha(al);
     }
-    let da = 1.0 - smoothstep(3.0, 8.0, k);
+    let da = glow::dust_fade(k);
     for (d, mut sp, mut vis) in &mut dust {
         if da <= 0.0 || !a.live(d.galaxy, ui.os) {
             vis.set_if_neq(Visibility::Hidden);
             continue;
         }
         vis.set_if_neq(Visibility::Inherited);
-        sp.custom_size = Some(Vec2::splat(1.6 / k));
-        sp.color.set_alpha(da * (0.15 + d.bright * 0.35));
+        sp.custom_size = Some(Vec2::splat(glow::DUST_PX / k));
+        sp.color.set_alpha(da * themes.of(d.galaxy).dust_alpha(d.bright));
     }
 }
 
@@ -410,7 +429,7 @@ pub fn update_background(cam: Res<Cam>, vp: Res<Viewport>, ui: Res<Ui>, themes: 
         tf.translation.y = -wy;
         let size = [1.0, 1.4, 2.0][d.layer as usize];
         sp.custom_size = Some(Vec2::splat(size / cam.k));
-        sp.color = star.with_alpha(0.08 + d.bright * 0.22);
+        sp.color = star.with_alpha(themes.sky.sky_star_alpha(d.bright));
     }
 }
 
