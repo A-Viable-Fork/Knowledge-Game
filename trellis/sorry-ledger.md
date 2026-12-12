@@ -120,4 +120,4 @@ stage it opened in.
 
 | Sorry | Obligation | Closing condition | Status | Opened |
 |---|---|---|---|---|
-| SK-33 | `trellising/cli.mjs` takes the actor class (author, collaborator, model) from the command line, self-declared; nothing yet ties a model's runs to its own account, so a model that names itself author passes the author's cells. The empty-cell reading this row first held is ruled: author allow, others deny [ruling: operator, 2026-12-12, Q4-1]. | Actor identity is bound to per-agent accounts (Research_OS ruling 5a) before a model gets write access to a real paper. Phase: Trellising stage 3. | Open | 2026-12-12 |
+| SK-35 | `trellising/cli.mjs` takes the actor class (author, collaborator, model) from the command line, self-declared; nothing yet ties a model's runs to its own account, so a model that names itself author passes the author's cells. The empty-cell reading this row first held is ruled: author allow, others deny [ruling: operator, 2026-12-12, Q4-1]. | Actor identity is bound to per-agent accounts (Research_OS ruling 5a) before a model gets write access to a real paper. Phase: Trellising stage 3. | Open | 2026-12-12 |
