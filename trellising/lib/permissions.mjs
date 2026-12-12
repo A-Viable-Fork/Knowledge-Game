@@ -13,8 +13,8 @@ export const FUNCTIONS = [
   "pack.make", "pack.use", "pack.pin",
   "claim.select", "claim.order", "claim.role", "section.add", "section.move",
   "link.add", "link.remove", "link.confirm", "link.audit",
-  "flag.clear", "view.set", "lens.set",
-  "prose.write", "compile", "disclose", "permissions.set",
+  "flag.list", "flag.clear", "view.set", "lens.set",
+  "prose.write", "prose.classify", "compile", "disclose", "permissions.set",
 ];
 export const ACTORS = ["author", "collaborator", "model"];
 export const CELLS = ["allow", "allow-with-reason", "deny"];

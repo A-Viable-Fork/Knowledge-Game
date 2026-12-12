@@ -7,6 +7,7 @@
 "use strict";
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +16,7 @@ import { FUNCTIONS, ACTORS, CELLS, decide, tableHash } from "../trellising/lib/p
 import { REQUIRED, SHAPES, JOINS, validate } from "../trellising/lib/paper.mjs";
 import { COMMANDS } from "../trellising/cli.mjs";
 import { idsFromList } from "../trellising/lib/kernel-read.mjs";
+import { prose, classify } from "../trellising/lib/manuscript.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "trellising", "cli.mjs");
@@ -155,6 +157,63 @@ try {
   ok(r.code === 0 && parts()[parts().length - 1].part_id === "s-a", "section move: moves a section");
   r = cli(["claim", "order", "--actor", "model", "--section", "s-a", "--claim", "inv:X2", "--to", "0"]);
   ok(r.code === 1 && /denied/.test(r.out.error), "claim order: a model is denied ordering under an empty table");
+  // ---- links, flags and the prose classifier ----
+  ok(prose("A claim [@inv:X1], then {{inv:PB-001}} more.") === "A claim, then more." && !classify("A b [@inv:X1].", "A b.").prose_changed && classify("A b.", "A c.").prose_changed, "classifier: reference and fixed-statement tokens are scaffold; every other character is prose");
+  // a third kernel commit rewords X1, so a link made at the first pin sees an upstream change
+  writeFileSync(join(k, "claims.yaml"), claimsV1.replace("An invented claim.", "An invented claim, reworded."));
+  g("add", "-A"); g("-c", "user.name=check", "-c", "user.email=check@invalid", "commit", "-qm", "v3");
+  const pin3 = g("rev-parse", "HEAD");
+  const p3 = parse(readFileSync(join(paper, "paper.yaml"), "utf8"));
+  p3.kernels.find((x) => x.name === "inv").pin = pin1;
+  writeFileSync(join(paper, "paper.yaml"), emit(p3));
+  const ms = join(paper, "manuscript", "s-a.md");
+  execFileSync("mkdir", ["-p", join(paper, "manuscript")]);
+  writeFileSync(ms, "# First\n\nAn invented sentence. Another one.\n\nA second paragraph.\n");
+  const clones = ["--clones", `inv=${k}`];
+  r = cli(["link", "add", "--actor", "author", "--section", "s-a", "--paragraph", "1", "--claim", "inv:X1", ...clones]);
+  ok(r.code === 0 && readFileSync(ms, "utf8").includes("Another one [@inv:X1].") && r.out.result.version_recorded, "link add: inserts the token before the closing stop and records hash and claim version");
+  r = cli(["link", "add", "--actor", "author", "--section", "s-a", "--paragraph", "2", "--claim", "inv:X1", ...clones]);
+  r = cli(["link", "add", "--actor", "author", "--section", "s-a", "--paragraph", "0", "--claim", "inv:X1", ...clones]);
+  r = cli(["flag", "list", "--actor", "author", ...clones]);
+  ok(r.code === 0 && r.out.result.flags.length === 0, "link add: inserting a token ahead of two others renumbers their links, and nothing is flagged");
+  r = cli(["link", "add", "--actor", "author", "--section", "s-a", "--paragraph", "1", "--claim", "inv:NOPE", ...clones]);
+  ok(r.code === 1 && /not in inv/.test(r.out.error), "link add: a claim the kernel lacks at its pin is refused");
+  writeFileSync(ms, readFileSync(ms, "utf8").replace("A second paragraph", "A second, edited paragraph"));
+  r = cli(["flag", "list", "--actor", "author", ...clones]);
+  const fl = r.out.result.flags;
+  ok(fl.length === 1 && fl[0].kind === "passage-edited" && fl[0].paragraph === 2 && fl[0].grade === "alert", "flag list: editing a linked paragraph's prose raises one passage-edited alert on that link only");
+  writeFileSync(ms, readFileSync(ms, "utf8").replace("edited paragraph [@inv:X1].", "edited paragraph[@inv:X1]."));
+  r = cli(["flag", "clear", "--actor", "author", "--section", "s-a", "--claim", "inv:X1", "--occurrence", "2", "--keep", "yes", ...clones]);
+  r = cli(["flag", "list", "--actor", "author", ...clones]);
+  ok(r.code === 0 && r.out.result.flags.length === 0, "flag clear: --keep yes re-confirms the link and the flag is gone; moving a token within its paragraph raises nothing");
+  const p4 = parse(readFileSync(join(paper, "paper.yaml"), "utf8"));
+  p4.kernels.find((x) => x.name === "inv").pin = pin3;
+  writeFileSync(join(paper, "paper.yaml"), emit(p4));
+  r = cli(["flag", "list", "--actor", "author", ...clones]);
+  ok(r.out.result.flags.length === 3 && r.out.result.flags.every((f) => f.kind === "upstream-changed"), "flag list: moving the pin past a reworded claim flags every link to it as upstream-changed");
+  r = cli(["flag", "list", "--actor", "author"]);
+  ok(r.out.result.flags.length === 0 && r.out.result.upstream_unchecked.includes("inv"), "flag list: without a clone, upstream changes go unchecked and the result says so");
+  const before3 = readFileSync(ms, "utf8");
+  r = cli(["flag", "clear", "--actor", "author", "--section", "s-a", "--claim", "inv:X1", "--occurrence", "0", "--keep", "no"]);
+  ok(r.code === 0 && prose(readFileSync(ms, "utf8")) === prose(before3) && (readFileSync(ms, "utf8").match(/\[@inv:X1\]/g) || []).length === 2, "flag clear: --keep no removes the token and its link and leaves the prose as it was");
+  for (const n of ["0", "1"]) cli(["link", "confirm", "--actor", "author", "--section", "s-a", "--claim", "inv:X1", "--occurrence", n, ...clones]);
+  r = cli(["flag", "list", "--actor", "author", ...clones]);
+  ok(r.out.result.flags.length === 0, "link confirm: confirming at the new pin clears upstream flags, and the removal renumbered the rest");
+  writeFileSync(ms, readFileSync(ms, "utf8").replace("A second", "A typed [@inv:X2] second"));
+  r = cli(["flag", "list", "--actor", "author", ...clones]);
+  ok(r.out.result.flags.some((f) => f.kind === "unrecorded"), "flag list: a token typed by hand with no ledger entry is flagged unrecorded");
+  // ---- the permission table, changed through its own command and journaled ----
+  r = cli(["permissions", "set", "--actor", "model", "--function", "link.add", "--for", "model", "--cell", "allow"]);
+  ok(r.code === 1 && /denied/.test(r.out.error), "permissions set: a model cannot open the table under an empty table");
+  r = cli(["permissions", "set", "--actor", "author", "--function", "claim.order", "--for", "model", "--cell", "allow-with-reason"]);
+  ok(r.code === 0 && r.out.result.changes.length === 1, "permissions set: the author sets one cell");
+  const presetFile = join(dir, "preset.yaml");
+  writeFileSync(presetFile, emit({ cells: { "link.add": { model: "allow" }, "prose.write": { model: "deny", collaborator: "deny" } } }));
+  r = cli(["permissions", "set", "--actor", "author", "--preset", presetFile]);
+  ok(r.code === 0 && r.out.result.changes.length === 3, "permissions set: a preset file imports several cells at once");
+  const jl = readFileSync(join(paper, "permissions.journal.ndjson"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const lines = readFileSync(join(paper, "permissions.journal.ndjson"), "utf8").trim().split("\n");
+  ok(jl.length === 2 && jl[0].prev === null && jl[1].prev === createHash("sha256").update(lines[0]).digest("hex") && jl[1].table_before === jl[0].table_after, "permissions journal: every change is a line chained to the one before, with the table hash before and after");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
