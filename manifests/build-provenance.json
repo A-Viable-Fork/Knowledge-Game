@@ -1,13 +1,13 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "d421084a649027f7ce3ff0224e026ae575c10ef6",
+  "source_commit": "7820a4ef9ae6c3b23f94f4445e994128ee314d1c",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "d9ae761fb01d45c9b05140446de1763e7f3b4786c4d37ce4fbc5213d33d9b7d2",
+  "artifact_hash": "c13c0efcbac8c3ec082a9c31e7316df14ae7b274798f59b81027d06581de914d",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
@@ -362,7 +362,7 @@
     "periphery/filter-bar.js": "164d508d816a4dbbde50e8cb6063cfde5a42097828038a6c405754a9475b39a4",
     "periphery/gate-feedback.js": "021e8d14bc81e0a8f447db6ca55905dd89aa151d6d5ab5aff52902e70ca5e883",
     "periphery/graph-layout.js": "a5e30adb0bdcfe6a6e75339f1ae6522d15fca80253b9f97527eb249ea5b75662",
-    "periphery/graph-screen.js": "e15097ddbf838ecf2b89a5e62af9c1a6a10b822124c0f132de3f6cfb011202bc",
+    "periphery/graph-screen.js": "6c8155d14763937d221de72d12fae3cd879a487ea9a9dd6cf3ea74cd6f5996f5",
     "periphery/help-asterisk.js": "4836a3ea518424f5ce5e460e711aaf1c8024e721d45c1b7fdf7f1db89a64d8ff",
     "periphery/inbound-screen.js": "dd6a4fcd6cb757d2cf1aa60086fac88409b4c57fd4f0118c6483ef871c21f2d8",
     "periphery/kernel-designer-screen.js": "c98fa3a03e910637c273d582a91dfca3cc1d99bb67102288c8b31ed48374f3ec",
