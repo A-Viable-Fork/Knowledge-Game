@@ -12,7 +12,7 @@ use atlas_core::state::claim_state;
 use atlas_theme::glow::{self, GlowKind};
 use atlas_theme::support::{self, Strand};
 use atlas_theme::conformance::{lin, over};
-use atlas_theme::islands::{islands, province_colours};
+use atlas_theme::islands::{Islands, islands, province_colours};
 use atlas_theme::land_mesh::{land_mesh, strips};
 use atlas_theme::{Shape, StarInput, marks, ornament};
 use std::collections::BTreeMap;
@@ -144,6 +144,14 @@ pub struct SupportLayer {
     pub ends: Vec<(f32, f32)>,
 }
 
+/// Each galaxy's islands, when its theme is drawn as islands, so support strands can tell land
+/// from sea; set again whenever galaxies are drawn.
+#[derive(Resource, Default)]
+pub struct LandIndex(pub Vec<Option<Islands>>);
+
+/// Length of each ferry dash and of the gap after it, in screen pixels.
+const FERRY_DASH_PX: f32 = 6.0;
+
 pub fn spawn_support(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<ColorMaterial>>) {
     let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, Vec::<[f32; 3]>::new())
@@ -171,6 +179,7 @@ pub fn update_support(
     vp: Res<Viewport>,
     time: Res<Time>,
     ui: Res<Ui>,
+    land_index: Res<LandIndex>,
     mut layer: ResMut<SupportLayer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut q: Query<(&Mesh2d, &mut Visibility), With<SupportMesh>>,
@@ -214,7 +223,15 @@ pub fn update_support(
         let half = support::strand_px(s.carried) / k / 2.0;
         let (w0, w1) = layer.ends[i];
         let line = support::trim(&s.points, support::gap(k, w0), support::gap(k, w1));
-        for w in line.windows(2) {
+        // over an islands theme: roads on land, a ferry's dashes over the sea
+        let ends = [s.from.galaxy, s.to.galaxy].map(|g| land_index.0.get(g).and_then(|o| o.as_ref()).map(|is| (is, a.galaxies[g].center)));
+        let pieces: Vec<[(f32, f32); 2]> = if ends.iter().any(|e| e.is_some()) {
+            let on_land = |x: f32, y: f32| ends.iter().flatten().any(|(is, (cx, cy))| is.land_contains(x - cx, y - cy));
+            support::roads_and_ferries(&line, &on_land, FERRY_DASH_PX / k)
+        } else {
+            line.windows(2).map(|w| [w[0], w[1]]).collect()
+        };
+        for w in &pieces {
             let ((ax, ay), (bx, by)) = (w[0], w[1]);
             let (dx, dy) = (bx - ax, by - ay);
             let len = (dx * dx + dy * dy).sqrt();
@@ -332,9 +349,12 @@ pub fn spawn_galaxies(
     mut spawned: ResMut<Spawned>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<ColorMaterial>>,
+    mut land_index: ResMut<LandIndex>,
 ) {
     let a = &atlas.0;
+    land_index.0.resize(a.galaxies.len(), None);
     for gi in spawned.0..a.galaxies.len() {
+        land_index.0[gi] = None;
         let g = &a.galaxies[gi];
         let th = themes.of(gi);
         let (cx, cy) = g.center;
@@ -369,6 +389,7 @@ pub fn spawn_galaxies(
                 NoFrustumCulling,
                 Coast { edges: is.coast.clone(), center: (cx, cy), width_px: land.coast_width, drawn_at_k: 0.0 },
             ));
+            land_index.0[gi] = Some(is);
         }
         // soft core glow and arms, as the contrast check composites them
         for s in glow::glow_sprites(&g.layout) {

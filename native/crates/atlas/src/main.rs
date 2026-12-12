@@ -156,6 +156,7 @@ fn main() {
     }))
     .add_plugins(EguiPlugin::default())
     .init_resource::<scene::SupportLayer>()
+    .init_resource::<scene::LandIndex>()
     .insert_resource(ClearColor(col(themes.sky.sky.background)))
     .insert_resource(themes)
     .insert_resource(AtlasRes(atlas))

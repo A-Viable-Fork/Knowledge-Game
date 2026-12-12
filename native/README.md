@@ -212,8 +212,15 @@ tints is refused, that neighbouring provinces differ (the golden kernels give ea
 its own, so the larger invented kernels INVT13 and INVT14 are where provinces touch), that every
 tint over the fill is at least 15 apart in CIE L*a*b* (Delta E 1976) from every state colour, so a
 province never reads as a claim state, and that text over land passes with nothing short; each
-against a broken fixture. The app lists the theme but draws only stars over the sea until it draws
-the land; the coast line is not in the contrast model.
+against a broken fixture. The app draws the land from `land_mesh.rs`: each province filled with its
+tint over the land colour, composited in linear light as the contrast check composites it, and the
+coast as strips held at `coast_width` screen pixels at every zoom. With the support layer on, a
+strand is a solid road where it crosses land and a ferry's dashes over the sea
+(`support::roads_and_ferries`, decided at each piece's midpoint). `tests/land_mesh.rs` checks that
+the fill tiles the land exactly, borders are the cross-province edges once each, and the build is
+deterministic; `tests/roads.rs` that a road is drawn whole, a ferry about half with a gap after every
+dash, and land and sea split where the coast is, each against a broken case. The coast line is not
+in the contrast model.
 
 ## Open questions this code does not settle
 
