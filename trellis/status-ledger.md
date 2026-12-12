@@ -755,9 +755,14 @@ Moved here from the README, which now describes the design only.
 `native/` is a Cargo workspace on Bevy 0.20.1 that renders kernels in the provisional Atlas kernel
 format as a zoomable starfield. What its own checks enforce: `cargo test -p atlas-core` (kernel
 parsing and rejection, bit-for-bit layout determinism, adding a kernel moves no existing node,
-cross-kernel edges resolve, subclaim nesting) and the `--screenshot` run under software Vulkan.
-The node suite in `.github/workflows/ci.yml` reads JavaScript only and runs none of these, so
-nothing in `native/` is checked by CI. Its frame rate on the target GPU is unmeasured: this
+cross-kernel edges resolve, subclaim nesting, and a claim's glyph or held flag moves no star, run
+or footprint, `tests/state_invariance.rs`) and the `--screenshot` run under software Vulkan. Since
+2026-12-11 the `native` job in `.github/workflows/ci.yml` runs the tests, builds the app and renders
+one settled frame on Mesa lavapipe; all three ran green in a container that day on rustc 1.97.0
+with `--ignore-rust-version`, while the job pins 1.97.1. No CI run of that job has been seen yet,
+and GitHub Actions on the owner's account has been held for billing since October (a hold reported
+for the private repositories; this one is public), so until a run is seen green the check of record
+is a local `cargo test -p atlas-core`. Its frame rate on the target GPU is unmeasured: this
 container renders with Mesa lavapipe, which shows layout and not speed. The kernel format it reads
 defines a claim and link shape outside `vendor/kernel/schema/`, which G0-2 forbids; that conflict
 awaits a ruling and is named in `native/README.md`.
