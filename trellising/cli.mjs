@@ -332,9 +332,19 @@ function run(command, a, dir, paper, ctx) {
       if (!clones[n]) throw new Refusal(`the manuscript references ${n}; pass --clones ${n}=<path to a clone of ${k.repo}>`);
       kernels[n] = readKernel(clones[n], k);
     }
-    const r = compile({ paper, sections, kernels, profile });
+    let identities = new Map();
+    if (typeof profile.identities === "string") {
+      const f = join(dir, profile.identities);
+      if (existsSync(f)) {
+        let m;
+        try { m = JSON.parse(readFileSync(f, "utf8")); } catch (e) { throw new Refusal(`${profile.identities} is not JSON: ${e.message}`); }
+        if (!m || typeof m !== "object" || Array.isArray(m) || Object.values(m).some((v) => typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v))) throw new Refusal(`${profile.identities} must map kernel:id to a 64-hex claim identity`);
+        identities = new Map(Object.entries(m));
+      }
+    }
+    const r = compile({ paper, sections, kernels, profile, identities });
     if (a.out !== undefined) writeFileSync(resolve(a.out), r.output);
-    return { export: profile.name, profile: file, format: profile.format, claims: r.claims, fixed: r.fixed, unresolved: r.unresolved, ...(a.out !== undefined ? { written_to: resolve(a.out) } : { output: r.output }) };
+    return { export: profile.name, profile: file, format: profile.format, claims: r.claims, fixed: r.fixed, unresolved: r.unresolved, undrawn: r.undrawn, link_fallback: r.link_fallback, ...(a.out !== undefined ? { written_to: resolve(a.out) } : { output: r.output }) };
   }
   if (command === "paper.init") {
     if (existsSync(join(dir, PAPER_FILE))) throw new Refusal(`${PAPER_FILE} already exists in ${dir}`);

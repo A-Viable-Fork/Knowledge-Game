@@ -255,6 +255,18 @@ try {
   ok(/Claims in this piece[\s\S]*Grounded, with a comma, and &#39;quotes&#39;\.|Claims in this piece[\s\S]*Grounded, with a comma, and 'quotes'\./.test(html), "compile substack: the claim key lists each claim with its text read at the pin");
   ok(html.includes("a ghost [unresolved inv:GONE]") && r.out.result.unresolved.length === 1 && r.out.result.unresolved[0].ref === "inv:GONE", "compile: an unresolved reference stays visible in the output and is listed once");
   ok(!/glyph|sign|mark/.test(readFileSync(join(ep, "paper.yaml"), "utf8")), "compile: no sign or mark is written to paper.yaml (SK-31)");
+  ok(/<body>[\s\S]*<h1>[^<]*<\/h1>\n<blockquote><p>Every claim carries one glyph: ● read · ◐ secondary · ○ conjecture\./.test(html), "compile substack: a legend callout opens the post, listing the profile's glyphs");
+  ok(JSON.stringify(r.out.result.undrawn.map((u) => u.mark).sort()) === JSON.stringify(["killed", "question"]), "compile substack: claims whose mark the profile does not draw (killed, question) are reported, not hidden");
+  ok(r.out.result.link_fallback.length === 5, "compile substack: with no identities.json every link falls back to the claim page chain, and the result says so");
+  const ident = createHash("sha256").update("invented").digest("hex");
+  writeFileSync(join(ep, "identities.json"), JSON.stringify({ "inv:R1": ident }));
+  r = ecli(["compile", "--actor", "author", "--export", "substack", "--clones", `inv=${ek}`]);
+  ok(r.code === 0 && r.out.result.output.includes(`href="https://a-viable-fork.github.io/Knowledge-Game/app/#community=a-viable-fork&amp;claim=${ident}"`) && r.out.result.link_fallback.length === 4, "compile substack: a claim with an identity links to it in the Knowledge Game by the app's deep link");
+  writeFileSync(join(ep, "identities.json"), JSON.stringify({ "inv:R1": "nothex" }));
+  r = ecli(["compile", "--actor", "author", "--export", "substack", "--clones", `inv=${ek}`]);
+  ok(r.code === 1 && /64-hex/.test(r.out.error), "compile: an identities file holding anything but claim identities is refused");
+  rmSync(join(ep, "identities.json"));
+  ok(checkProfile({ export: 1, name: "x", format: "html", claim: "{sign}", fixed: "{text}", unresolved: "?", link: "https://e.invalid/{community}/{nope}" }).length === 2, "export check: a link template's unknown field, and {community} with no community, are named");
   r = ecli(["compile", "--actor", "author", "--export", "markdown", "--clones", `inv=${ek}`]);
   ok(r.code === 0 && r.out.result.output.includes(`[${SIGNS.read}](https://example.invalid/claims/R1 "inv:R1 (read)")`) && r.out.result.output.startsWith("# An invented piece"), "compile markdown: the same paper renders as Markdown sign links");
   execFileSync("mkdir", ["-p", join(ep, "exports")]);

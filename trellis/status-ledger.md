@@ -807,6 +807,11 @@ statement placed verbatim and disclosed with its source, an unresolved reference
 written to paper.yaml, a paper profile replacing signs and templates, a bad profile named and refused,
 and a model refused under an empty table. The claim field reader matched PyYAML on all four live files
 (read 2026-12-12). Whether a pasted page keeps its links and signs in the Substack editor is unchecked.
+The substack profile follows the Substack plan: three glyphs, a legend callout at the top, and links to
+the claim in the Knowledge Game by `#community=...&claim=<identity>` when the paper's identities.json
+names the identity; the check shows the legend first, undrawn marks and fallback links reported, a
+deep link when an identity exists, and a malformed identities file refused. No "a-viable-fork"
+community exists yet, so no identity file exists for a real paper.
 
 ## Specified, not built
 

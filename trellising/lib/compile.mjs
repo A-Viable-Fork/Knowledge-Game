@@ -118,7 +118,8 @@ function inline(text) {
 
 // ---- export profiles ----
 
-export const PROFILE_FIELDS = ["export", "name", "about", "format", "signs", "sites", "claim", "fixed", "unresolved", "section", "key", "disclosure", "page"];
+export const PROFILE_FIELDS = ["export", "name", "about", "format", "signs", "marks", "sites", "link", "community", "identities", "legend", "claim", "fixed", "unresolved", "section", "key", "disclosure", "page"];
+const LINK_KEYS = ["identity", "community", "ref", "kernel", "id"];
 const TEMPLATE_KEYS = { claim: ["url", "ref", "kernel", "id", "mark", "sign", "text"], fixed: ["ref", "kernel", "id", "source", "text"], unresolved: ["ref", "kind"] };
 
 export function checkProfile(p) {
@@ -141,6 +142,18 @@ export function checkProfile(p) {
     if (typeof p[k] !== "string") { err(`${k} must be a template string`); continue; }
     for (const m of p[k].matchAll(/\{([a-z]+)\}/g)) if (!keys.includes(m[1])) err(`${k} uses {${m[1]}}; it may use ${keys.map((x) => `{${x}}`).join(" ")}`);
   }
+  if (p.marks !== undefined && (!Array.isArray(p.marks) || p.marks.some((m) => !(m in SIGNS)))) err(`marks lists the marks this profile draws, from ${Object.keys(SIGNS).join(", ")}`);
+  if (p.link !== undefined) {
+    if (typeof p.link !== "string" || !/^https:\/\//.test(p.link)) err("link must be an https URL template");
+    else for (const m of p.link.matchAll(/\{([a-z]+)\}/g)) if (!LINK_KEYS.includes(m[1])) err(`link uses {${m[1]}}; it may use ${LINK_KEYS.map((x) => `{${x}}`).join(" ")}`);
+    if (typeof p.link === "string" && p.link.includes("{community}") && typeof p.community !== "string") err("link uses {community}, so community must be set");
+  }
+  if (p.identities !== undefined && (typeof p.identities !== "string" || p.identities.startsWith("/") || p.identities.split("/").includes(".."))) err("identities is a file path inside the paper");
+  if (p.legend !== undefined && p.legend !== null) {
+    const l = p.legend;
+    if (typeof l !== "object" || !["top", "bottom"].includes(l.position) || typeof l.text !== "string" || !l.text.includes("{entries}")) err("legend must be null or {position: top|bottom, text holding {entries}, labels?}");
+    else if (l.labels !== undefined && (typeof l.labels !== "object" || Object.keys(l.labels).some((m) => !(m in SIGNS)))) err("legend.labels maps a mark to its word");
+  }
   if (p.section !== undefined && (typeof p.section !== "string" || !p.section.includes("{title}"))) err("section must be a template holding {title}, or absent for no section headings");
   for (const k of ["key", "disclosure"]) {
     if (p[k] === undefined || p[k] === null) continue;
@@ -154,7 +167,22 @@ const fill = (t, v, escape) => t.replace(/\{([a-z]+)\}/g, (_, k) => (k in v ? es
 const REF = /\[@([a-z][a-z0-9-]{0,31}):([A-Za-z0-9_.:-]+)\]/g;
 const FIXED = /\{\{([a-z][a-z0-9-]{0,31}):([A-Za-z0-9_.:-]+)\}\}/g;
 
-export function compile({ paper, sections, kernels, profile }) {
+// The claim's link: the profile's link template when it needs nothing missing (an {identity} needs the
+// claim's identity in the identities map), else the site chain claimUrl follows.
+function linkFor(profile, k, id, line, identities) {
+  const ref = `${k.name}:${id}`;
+  if (typeof profile.link === "string") {
+    const needsIdentity = profile.link.includes("{identity}");
+    const identity = identities && identities.get(ref);
+    if (!needsIdentity || identity) {
+      const v = { identity: identity || "", community: profile.community || "", ref, kernel: k.name, id };
+      return { url: profile.link.replace(/\{([a-z]+)\}/g, (_, x) => encodeURIComponent(v[x])), via: "link" };
+    }
+  }
+  return { url: claimUrl(k, id, line, profile.sites), via: "fallback" };
+}
+
+export function compile({ paper, sections, kernels, profile, identities = new Map() }) {
   const errs = checkProfile(profile);
   if (errs.length) throw new Error(`export profile ${profile && profile.name}: ${errs.join("; ")}`);
   const html = profile.format === "html";
@@ -173,7 +201,9 @@ export function compile({ paper, sections, kernels, profile }) {
     const fields = data && data.claims.get(id);
     if (!k || !fields) { used.set(ref, null); unresolved.push({ ref, kind: "claim", why: !k ? `no kernel named ${name}` : data ? `${id} is not in ${name} at its pin` : `${name} was not read` }); return null; }
     const mark = markOf(fields, data.standing.get(id));
-    const c = { ref, kernel: name, id, mark, sign: signs[mark], url: claimUrl(k, id, data.lines.get(id), profile.sites), text: fields.claim || "" };
+    const l = linkFor(profile, k, id, data.lines.get(id), identities);
+    const drawn = !Array.isArray(profile.marks) || profile.marks.includes(mark);
+    const c = { ref, kernel: name, id, mark, sign: signs[mark], url: l.url, link: l.via, drawn, text: fields.claim || "" };
     used.set(ref, c);
     return c;
   };
@@ -232,6 +262,14 @@ export function compile({ paper, sections, kernels, profile }) {
   const tail = [];
   const heading = (t) => (html ? `<h3>${esc(t)}</h3>` : `### ${t}`);
   const list = (items) => (html ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : items.map((i) => `- ${i}`).join("\n"));
+  const head = [];
+  if (profile.legend && claims.length) {
+    const order = Array.isArray(profile.marks) ? profile.marks : Object.keys(SIGNS).filter((m) => claims.some((c) => c.mark === m));
+    const labels = { ...Object.fromEntries(Object.keys(SIGNS).map((m) => [m, m])), ...(profile.legend.labels || {}) };
+    const entries = order.map((m) => `${e(signs[m])} ${e(labels[m])}`).join(" \u00B7 ");
+    const text = profile.legend.text.replace("{entries}", entries);
+    (profile.legend.position === "top" ? head : tail).push(html ? `<blockquote><p>${text}</p></blockquote>` : `> ${text}`);
+  }
   if (profile.key && claims.length) {
     tail.push(html ? "<hr>" : "---", heading(profile.key.title));
     if (profile.key.legend) tail.push((html ? (x) => `<p>${x}</p>` : (x) => x)(Object.keys(SIGNS).filter((m) => claims.some((c) => c.mark === m)).map((m) => `${e(signs[m])} ${m}`).join(" \u00B7 ")));
@@ -239,11 +277,15 @@ export function compile({ paper, sections, kernels, profile }) {
   }
   if (profile.disclosure && fixed.length) tail.push(heading(profile.disclosure.title), list(fixed.map((f) => fill(profile.disclosure.item, f, e))));
   const title = paper.document.title || paper.paper.title || "";
-  const parts = [...body, ...tail];
+  const parts = [...head, ...body, ...tail];
   let output;
   if (html) {
     const inner = `<h1>${esc(title)}</h1>\n${parts.join("\n")}\n`;
     output = profile.page === false ? inner : `<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title></head>\n<body>\n<!-- Open in a browser, select all, copy, and paste into the editor. -->\n${inner}</body></html>\n`;
   } else output = `# ${title}\n\n${parts.join("\n\n")}\n`;
-  return { output, claims: claims.map(({ text, ...c }) => c), fixed: fixed.map(({ text, ...f }) => f), unresolved };
+  // marks the profile does not draw, and claims whose link fell back from the profile's link: both are
+  // reported, never hidden, so the person decides the glyph set and the site
+  const undrawn = claims.filter((c) => !c.drawn).map((c) => ({ ref: c.ref, mark: c.mark }));
+  const fallback = claims.filter((c) => c.link === "fallback" && typeof profile.link === "string").map((c) => c.ref);
+  return { output, claims: claims.map(({ text, drawn, ...c }) => c), fixed: fixed.map(({ text, ...f }) => f), unresolved, undrawn, link_fallback: fallback };
 }
