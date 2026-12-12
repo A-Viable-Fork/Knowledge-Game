@@ -1,13 +1,13 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "06747d1db808f4cdeca616a94c8fb5437f19c0e5",
+  "source_commit": "dc2b4b2794ad6628f0bb11fc13b97938004c0056",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "808d1228a067d053a0e753c8374c222f3ced461271edc730c5f25ccde30564fc",
+  "artifact_hash": "77070acb46a5a431bec56f05f5bc4dc67c270781604514722d657c432dbc7765",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
@@ -383,7 +383,7 @@
     "periphery/vault-screen.js": "ade62811082d28bc3d9a4e9dea7105bead44354a4c7b140a37d7ee34b5f9c5c8",
     "periphery/virtual-states.js": "07e4ef58b69946d84140a9fe6e72590ca08fa8f6924fc680c2d5cd4dce58218f",
     "root.css": "0ec5e91609f951a44d79ea39743583ee912baa2246a58957fc36f6db79dbda1b",
-    "sw.js": "df209657093c2bef642ee4402142c59c72fa94191abe4a3133ff3bc7636795f5",
+    "sw.js": "9618993bbd3a9162d789a90baac4fc8d2fe798c79f53a3aed58776e265b318ff",
     "trellis/design-axioms.md": "2c6dbb7d949ac8c26d97aab41e0c0d16ca5b2ed4c3afb2a6bfc50965097e47cc",
     "trellis/exclusion-reservoir.md": "92b41468bb09636d65dfbbc1366fa6846b2d7955dd691535e74efc3563a4b185",
     "trellis/governing-trellis.md": "0b13b492428257d9871592bcad676706b4bae28729614b8954db3e911277709f",
