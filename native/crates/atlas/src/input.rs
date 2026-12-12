@@ -36,7 +36,7 @@ pub fn advance_flight(mut flight: ResMut<Flight>, mut cam: ResMut<Cam>, time: Re
     if let Some(f) = flight.0 {
         let p = ((time.elapsed_secs() - f.t0) / f.dur).clamp(0.0, 1.0);
         let (x, y, k) = zoom::flight((f.from.x, f.from.y, f.from.k), (f.to.x, f.to.y, f.to.k), p);
-        *cam = Cam { x, y, k };
+        *cam = Cam::new(x, y, k);
         if p >= 1.0 {
             flight.0 = None;
         }

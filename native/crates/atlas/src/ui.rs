@@ -247,7 +247,7 @@ pub fn panels(
                         (Some(f), true) => atlas.0.part_of(f).map(|p| (f.galaxy, p)),
                         _ => None,
                     };
-                    let (gi, pi) = near.or_else(|| nearest_part(&atlas.0, u.os, cam.x, cam.y)).unwrap_or((0, 0));
+                    let (gi, pi) = near.or_else(|| atlas_core::camera::nearest_part(&atlas.0, u.os, cam.x, cam.y)).unwrap_or((0, 0));
                     view_for(&atlas.0, gi, pi, i, &vp, u.card_open)
                 });
             }
@@ -436,18 +436,3 @@ fn section(ui: &mut egui::Ui, pal: Pal, t: &str) {
     ui.separator();
 }
 
-fn nearest_part(a: &atlas_core::world::Atlas, os: bool, x: f32, y: f32) -> Option<(usize, usize)> {
-    let mut best: Option<(f32, usize, usize)> = None;
-    for (gi, g) in a.galaxies.iter().enumerate() {
-        if !a.live(gi, os) {
-            continue;
-        }
-        for (pi, p) in g.layout.parts.iter().enumerate() {
-            let d = (g.center.0 + p.x + 20.0 - x).powi(2) + (g.center.1 + p.top - y).powi(2);
-            if best.is_none_or(|b| d < b.0) {
-                best = Some((d, gi, pi));
-            }
-        }
-    }
-    best.map(|b| (b.1, b.2))
-}

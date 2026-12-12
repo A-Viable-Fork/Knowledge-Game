@@ -49,7 +49,7 @@ fn main() {
         }
     };
     let (w, h) = args.size.unwrap_or((1600, 900));
-    let vp = Viewport { w: w as f32, h: h as f32 };
+    let vp = Viewport::new(w as f32, h as f32);
 
     let fonts = measures();
     let mut atlas = Atlas::default();
@@ -108,7 +108,7 @@ fn main() {
                 let pi = atlas.part_of(key).unwrap_or(0);
                 cam = view_for(&atlas, key.galaxy, pi, 3, &vp, true);
                 if let (Some(z), Some((x, y))) = (args.zoom, atlas.star_pos(key)) {
-                    cam = Cam { x: x + atlas_core::layout::SZ[4] * 12.0, y, k: z };
+                    cam = Cam::new(x + atlas_core::layout::SZ[4] * 12.0, y, z);
                 }
             }
             None => {
@@ -129,9 +129,9 @@ fn main() {
                 let (pi, p) = g.layout.parts.iter().enumerate().max_by(|a, b| a.1.extent[4].h.total_cmp(&b.1.extent[4].h)).unwrap();
                 let _ = pi;
                 let e = p.extent[4];
-                Cam { x: g.center.0 + e.x + e.w / 2.0, y: g.center.1 + p.top + (e.y + e.h - p.top) / 2.0, k: 0.3 }
+                Cam::new(g.center.0 + e.x + e.w / 2.0, g.center.1 + p.top + (e.y + e.h - p.top) / 2.0, 0.3)
             })
-            .unwrap_or(Cam { x: 0.0, y: 0.0, k: 0.3 });
+            .unwrap_or(Cam::new(0.0, 0.0, 0.3));
         cam = target;
         Some(Capture { mode: Mode::Sweep { csv: csv.clone(), rows: Vec::new(), plan: capture::sweep_plan(), target }, frame: 0, step: 0, pending: 0, exit_in: None })
     } else {
