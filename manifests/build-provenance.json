@@ -1,13 +1,13 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "7820a4ef9ae6c3b23f94f4445e994128ee314d1c",
+  "source_commit": "fea72963ad9bce3b11fcaa0c4b7012c70126b6a2",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "64f82b3575873bfc08d517fd0b24e7b1b90257748602d611247ae3442cadbc4e",
+  "artifact_hash": "56b2f341025619a656492212f471c9532d78e27edd97daee0989cdb9a3ab9472",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
@@ -386,7 +386,7 @@
     "trellis/exclusion-reservoir.md": "92b41468bb09636d65dfbbc1366fa6846b2d7955dd691535e74efc3563a4b185",
     "trellis/governing-trellis.md": "0b13b492428257d9871592bcad676706b4bae28729614b8954db3e911277709f",
     "trellis/parameters-register.md": "d1d785ecc5c9751e68131ca59f26ec1d2f2e1dbd3c22f89aa437dcad9331967b",
-    "trellis/sorry-ledger.md": "9bb31566d36db69e245f4275f646a5a70f27bab3aee193bd06963cd3d5e52053",
+    "trellis/sorry-ledger.md": "557838f39ee229d4213db407faf432ad551cba030c10b069718001c9360b9e31",
     "trellis/stage-manifest.json": "beadc0a1c30b02d712979408cdcb042714ad3d65a26ad3211d6dde15d3354bf9",
     "trellis/status-ledger.md": "5067d16369b12425402efbd4fa8eeb5108f56eba760a8f3a6d4e07b6661891f7",
     "upstream/lock.json": "dae6c1c28086dc6961f6d5d9d2a887f4f0f79d801e3af7fa54da123f8e0b9de0",
