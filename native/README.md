@@ -21,7 +21,8 @@ configuration: the Vulkan loader finds the driver through `/run/opengl-driver`. 
 and runs here against nixpkgs' own lavapipe; it is untried on NixOS itself.
 
 Other runs: `nix run ./native` (the bundled invented fixture), `--os` (OS mode), `--claim R-NOOUTSIDE`
-(arrive at a claim with its card open), `--reduced-motion`. `nix develop ./native` gives a shell
+(arrive at a claim with its card open), `--reduced-motion`, `--theme-settings FILE` (your theme
+choices, below). `nix develop ./native` gives a shell
 where `cargo run --release -p atlas -- --kernels DIR` works. `atlas --help` lists every flag.
 
 Controls: the wheel zooms about the cursor (Ctrl+wheel faster), a touchpad pinch zooms where winit
@@ -46,10 +47,19 @@ window adds a galaxy.
 
 - `crates/atlas-core/`: no engine, window, GPU or filesystem dependency (it builds for
   `wasm32-unknown-unknown`). `kernel.rs` parses and validates the format, `text.rs` measures and
-  wraps words with the bundled font's advances, `layout.rs` places parts, text runs, stars and arm
-  dust, `world.rs` holds the loaded atlas, the cross-kernel index, support in both directions and
+  wraps words with the bundled font's advances, `layout.rs` places parts, text runs and stars,
+  `state.rs` turns a claim's recorded glyph into the state a theme draws (the only place that
+  reads it for display), `world.rs` holds the loaded atlas, the cross-kernel index, support in both directions and
   per-galaxy lenses, `zoom.rs` holds the level rules. Kernels arrive through the `KernelSource`
   trait, so a web build supplies its own.
+- `crates/atlas-theme/`: the theme layer, engine-free like the core. `ornament.rs` holds
+  decoration computed from a finished layout (the galaxy theme's arm dust), `tokens.rs` a theme's
+  colours, star shapes and motion as data, `shapes.rs` the star shapes, `registry.rs` the
+  installed themes, `resolve.rs` the per-galaxy choice. Placement is the core's and the same in
+  every theme; a theme sees a claim only as a state and a held flag.
+- `assets/themes/galaxy.json`: the galaxy theme, today's colours moved out of the app unchanged,
+  with one shape per state: disc for read, half-filled disc for secondary, ring for conjecture,
+  cross for killed, diamond for a question (no state), and a thin outer ring for held.
 - `crates/atlas/`: the Bevy app. `scene.rs` draws, `input.rs` moves the camera, `ui.rs` draws the
   panels, `io.rs` reads directories and dropped files, `capture.rs` runs `--screenshot` and
   `--sweep`.
@@ -93,7 +103,7 @@ lavapipe at 1600x900: overview, parts and summary, claims with nested subclaims,
 ## Checks
 
 ```bash
-cargo test -p atlas-core
+cargo test -p atlas-core -p atlas-theme
 ```
 
 Parsing (the fixture loads, eight malformed shapes are rejected with a message), layout
@@ -109,7 +119,35 @@ renders one settled frame and exits. In a container without a GPU it runs on Mes
 (`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json` under Xvfb); lavapipe shows layout, not
 the real look or speed.
 
-The repository's node suite reads no Rust, so none of this runs in CI (sorry ledger SK-32).
+The `native` job in `.github/workflows/ci.yml` runs these tests, the release build and one
+screenshot; until a run is seen green the local run is the check of record (sorry ledger SK-32).
+
+`atlas-theme`'s tests: the arm dust gives the output recorded before it moved out of the core (a
+golden hash over ten kernels); dust stays inside its galaxy's footprint (T7); placement is equal
+bit for bit in every installed theme (T1, with a doc test that an ornament asking for a mutable
+layout does not compile); the theme crate never names the recorded glyph (T2); reduced motion
+has every ambient amplitude at zero (T5); the six states have six shape ids and six different
+drawings (T6); and the per-galaxy choice is pure, goes default, domain, kernel, then your own
+shapes, and refuses shapes that merge two states with the pair named. Each check has a broken
+fixture in `crates/atlas-theme/tests/fixtures/` (or, for T7, the old dust) that it must reject.
+
+## Themes
+
+Each galaxy resolves its own theme from a settings file given with `--theme-settings`:
+
+```json
+{ "default_theme": "galaxy",
+  "domains": { "physics": "galaxy" },
+  "kernels": { "invented-lighthouse": "galaxy" },
+  "shapes": { "held": "ring", "conjecture": "outer-ring" },
+  "kernel_shapes": { "invented-lighthouse": { "killed": "diamond", "question": "cross" } } }
+```
+
+Later entries win: your default, then a rule by the kernel's `document.domain`, then a choice for
+that document id, then your own star shapes for every galaxy, then for that document. Shapes are
+`disc`, `half-disc`, `ring`, `cross`, `outer-ring` and `diamond`; a choice that gives two states one
+shape is refused, the galaxy keeps your default theme, and the load report says which pair. Only
+`galaxy` is installed so far. The settings live with you, never in a kernel file.
 
 ## Open questions this code does not settle
 
