@@ -1,32 +1,3 @@
 # Known contrast findings of the built-in themes (key, tab, ratio), written by
 # cargo test -p atlas-theme --test contrast write_baseline -- --ignored. See conformance.rs.
-galaxy/invented-lighthouse/run 2 thesis	2.0358
-galaxy/invented-lighthouse/run 3 thesis	2.1840
-galaxy/invented-lighthouse/run 8 summary	3.5399
-galaxy/invented-lighthouse/run 10 prose	4.1847
-galaxy/invented-lighthouse/run 29 heading	3.8615
-galaxy/invented-lighthouse/run 32 summary	4.3290
-galaxy/invented-lighthouse/run 36 claim	4.2777
-galaxy/invented-lighthouse/run 37 claim	4.3745
-galaxy/INV1/run 1 thesis	2.6064
-galaxy/INV2/run 1 thesis	1.4648
-galaxy/INV3/run 1 thesis	1.8034
-galaxy/INV3/run 13 heading	3.8784
-galaxy/INV4/run 1 thesis	1.7418
-galaxy/INV4/run 13 heading	3.4421
-galaxy/INV4/run 16 summary	4.3931
-galaxy/INV5/run 1 thesis	1.5693
-galaxy/INV5/run 13 heading	4.4071
-galaxy/INV6/run 1 thesis	1.6282
-galaxy/INV6/run 23 heading	3.8754
-galaxy/INV7/run 0 title	2.9002
-galaxy/INV7/run 1 thesis	1.5053
-galaxy/INV7/run 23 heading	3.0791
-galaxy/INV8/run 0 title	2.7286
-galaxy/INV8/run 1 thesis	1.3934
-galaxy/INV8/run 23 heading	3.6393
-galaxy/INV9/run 0 title	2.5855
-galaxy/INV9/run 1 thesis	1.3219
-galaxy/INV9/run 23 heading	4.1081
-galaxy/INV9/run 33 heading	3.8300
-galaxy/invented-lighthouse/core of claim 7	2.1296
+galaxy/invented-lighthouse/core of claim 7	2.6823

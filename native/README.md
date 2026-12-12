@@ -59,7 +59,8 @@ window adds a galaxy.
   `marks.rs` the sizes and strengths of the glows and stars the app draws, `conformance.rs` the
   contrast check, `registry.rs` the installed themes, `resolve.rs` the per-galaxy choice. Placement is the core's and the same in
   every theme; a theme sees a claim only as a state and a held flag.
-- `assets/themes/galaxy.json`: the galaxy theme, today's colours moved out of the app unchanged,
+- `assets/themes/galaxy.json`: the galaxy theme, the app's colours moved out of it (then softened
+  in P2 to pass the contrast check),
   with one shape per state: disc for read, half-filled disc for secondary, ring for conjecture,
   cross for killed, diamond for a question (no state), and a thin outer ring for held.
 - `assets/themes/star-chart.json`: a light theme, dark ink on a cream sky with no twinkle, the
@@ -140,9 +141,11 @@ colour pairs. It composites what lies behind each line of text, averaged over on
 background stars, galaxy glows, arm dust and nearby star halos, at the zooms where the line is fully
 shown. Large text (levels 0 and 1) needs 3:1, the rest 4.5:1, every star state's mark 3:1 against
 its surround, and panel text 4.5:1 on its fill. The star chart passes with nothing short. The
-galaxy theme has 30 places that fall short, mostly the thesis and the titles of galaxies with many
-parts sitting on the bright core glow; they are kept in `tests/contrast-baseline.txt`, which can
-only shrink: a new shortfall, one that gets worse, or one that is fixed but still listed fails the
+galaxy theme had 30 places short, mostly the thesis and the titles of galaxies with many parts on
+the bright core glow; its core glow went from 0.30 to 0.12, its arm glow from 0.10 to 0.05 and its
+star halos from 0.5 to 0.35, and its thesis and headings were brightened, which leaves one: a
+star core beside a neighbour's halo at 2.7:1. It is kept in `tests/contrast-baseline.txt`, which
+can only shrink: a new shortfall, one that gets worse, or one that is fixed but still listed fails the
 test. The check does not model support lines, star cores or the tonemapper; for the galaxy theme,
 drawn through one, its numbers are an estimate (see the head of `conformance.rs`).
 

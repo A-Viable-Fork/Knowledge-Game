@@ -8,8 +8,8 @@
   },
   "text": {
     "title": "#eef2ff",
-    "thesis": "#a7b0d6",
-    "heading": "#8fb8ff",
+    "thesis": "#eef2ff",
+    "heading": "#b7d0ff",
     "summary": "#dfe6ff",
     "prose": "#c9d0ee",
     "meta": "#a7b0d6",
@@ -28,13 +28,13 @@
   "focus": "#ffffff",
   "glow": {
     "core": "#8fb8ff",
-    "core_alpha": 0.30,
+    "core_alpha": 0.12,
     "arm": [0.5, 0.94, 0.9],
-    "arm_alpha": 0.10,
+    "arm_alpha": 0.05,
     "dust": [0.87, 0.9, 1.0],
     "dust_alpha": [0.15, 0.50]
   },
-  "marks": { "halo_alpha": 0.5, "halo_boost": 1.6, "core_boost": 2.2, "held_boost": 1.8, "focus_boost": 1.5, "inactive_alpha": 0.12 },
+  "marks": { "halo_alpha": 0.35, "halo_boost": 1.6, "core_boost": 2.2, "held_boost": 1.8, "focus_boost": 1.5, "inactive_alpha": 0.12 },
   "edges": {
     "line": "#8fb8ff",
     "weak": "#f5c76a",
