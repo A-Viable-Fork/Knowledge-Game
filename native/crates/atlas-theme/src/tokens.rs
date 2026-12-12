@@ -1,5 +1,6 @@
 // Role: a theme's skin as data: colours for every text role and claim state, a shape per state,
-//   the glow and ornament colours, panel colours, and motion amplitudes for full and reduced motion.
+//   the glow and ornament colours, panel colours, motion amplitudes for full and reduced motion,
+//   and for a theme drawn as islands, the sea, the land, its coast and its province tints.
 // Contract: `Theme` parses from JSON (unknown fields refused) and `Theme::validate` returns every
 //   rule it breaks, each as one sentence. A theme that fails validation is never installed.
 // Invariant: under reduced motion every ambient amplitude is zero (T5), and the six states have six
@@ -247,6 +248,25 @@ pub struct Render {
     pub bloom: f32,
 }
 
+/// The ground of an islands theme: the sea, the land fill, the coast line and the province tints,
+/// each tint laid over the fill at `tint_alpha`. Which tint a province takes is
+/// `islands::province_colours`; the geometry is `islands::islands`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Land {
+    pub sea: Colour,
+    pub fill: Colour,
+    pub coast: Colour,
+    /// width of the coast line in screen pixels
+    pub coast_width: f32,
+    /// at least four, so neighbouring provinces can always be told apart
+    pub provinces: Vec<Colour>,
+    pub tint_alpha: f32,
+}
+
+/// The fewest province tints a land section may have.
+pub const MIN_PROVINCE_TINTS: usize = 4;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Motion {
@@ -270,6 +290,9 @@ pub struct Theme {
     pub panel: Panel,
     pub motion: Motion,
     pub render: Render,
+    /// present only in a theme drawn as islands; absent, the galaxy is drawn on the open sky
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub land: Option<Land>,
 }
 
 impl Theme {
@@ -373,8 +396,27 @@ impl Theme {
         if let Err(pairs) = distinct_shapes(self) {
             e.extend(pairs);
         }
+        if let Some(land) = &self.land {
+            e.extend(land_rules(land));
+        }
         if e.is_empty() { Ok(()) } else { Err(e) }
     }
+}
+
+/// What a land section breaks: too few province tints, a tint alpha outside 0..1, a coast with no
+/// width.
+fn land_rules(l: &Land) -> Vec<String> {
+    let mut e = Vec::new();
+    if l.provinces.len() < MIN_PROVINCE_TINTS {
+        e.push(format!("land.provinces has {} tints; a land section needs at least {MIN_PROVINCE_TINTS}", l.provinces.len()));
+    }
+    if !(l.tint_alpha.is_finite() && (0.0..=1.0).contains(&l.tint_alpha)) {
+        e.push(format!("land.tint_alpha is {}, outside 0..1", l.tint_alpha));
+    }
+    if !(l.coast_width.is_finite() && l.coast_width > 0.0) {
+        e.push(format!("land.coast_width is {}; a coast must be wider than 0", l.coast_width));
+    }
+    e
 }
 
 /// T6: every pair of states that share a shape, named.
