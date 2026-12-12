@@ -133,6 +133,8 @@ pub struct States {
 pub struct Sky {
     pub background: Colour,
     pub star_field: Colour,
+    /// alpha of a background star, [dimmest, brightest]
+    pub star_alpha: [f32; 2],
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -156,6 +158,31 @@ pub struct Glow {
     pub arm: Colour,
     pub arm_alpha: f32,
     pub dust: Colour,
+    /// alpha of an arm dust point before the zoom fade, [dimmest, brightest]
+    pub dust_alpha: [f32; 2],
+}
+
+/// How opaque each kind of text is drawn, on top of its level's zoom fade.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextAlpha {
+    pub prose: f32,
+    pub meta: f32,
+    /// a claim filtered out by a lens or the mode: still drawn, deliberately faint
+    pub inactive: f32,
+}
+
+/// How a claim star's layers are drawn: the halo's opacity, how far each layer's colour is pushed
+/// past its state colour (the screen clamps at white), and the opacity of an inactive star.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Marks {
+    pub halo_alpha: f32,
+    pub halo_boost: f32,
+    pub core_boost: f32,
+    pub held_boost: f32,
+    pub focus_boost: f32,
+    pub inactive_alpha: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -197,6 +224,24 @@ impl Ambient {
     }
 }
 
+/// How the starfield camera turns light into pixels. tony_mc_mapface compresses bright values
+/// so boosted stars glow without clipping; none writes colours as given. The contrast check (T3)
+/// does not model the tonemapper, and the tonemapper darkens a light sky by about a third, so a
+/// light sky must use none. bloom is the glow's strength around values above 1; 0 turns it off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tonemap {
+    TonyMcMapface,
+    None,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Render {
+    pub tonemapping: Tonemap,
+    pub bloom: f32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Motion {
@@ -211,12 +256,15 @@ pub struct Theme {
     pub ornament: String,
     pub sky: Sky,
     pub text: TextColours,
+    pub text_alpha: TextAlpha,
     pub states: States,
     pub focus: Colour,
     pub glow: Glow,
+    pub marks: Marks,
     pub edges: Edges,
     pub panel: Panel,
     pub motion: Motion,
+    pub render: Render,
 }
 
 impl Theme {
@@ -247,6 +295,18 @@ impl Theme {
         self.style(StateName::of(i.state))
     }
 
+    /// Alpha of an arm dust point of brightness `bright` in 0..1, before the zoom fade.
+    pub fn dust_alpha(&self, bright: f32) -> f32 {
+        let [lo, hi] = self.glow.dust_alpha;
+        lo + (hi - lo) * bright
+    }
+
+    /// Alpha of a background star of brightness `bright` in 0..1.
+    pub fn sky_star_alpha(&self, bright: f32) -> f32 {
+        let [lo, hi] = self.sky.star_alpha;
+        lo + (hi - lo) * bright
+    }
+
     pub fn ambient(&self, reduced_motion: bool) -> Ambient {
         if reduced_motion { self.motion.reduced } else { self.motion.full }
     }
@@ -260,15 +320,43 @@ impl Theme {
         if ornament::by_name(&self.ornament).is_none() {
             e.push(format!("ornament {} is not one the starfield knows", self.ornament));
         }
-        for (k, v) in [("glow.core_alpha", self.glow.core_alpha), ("glow.arm_alpha", self.glow.arm_alpha)] {
+        let unit = [
+            ("glow.core_alpha", self.glow.core_alpha),
+            ("glow.arm_alpha", self.glow.arm_alpha),
+            ("glow.dust_alpha[0]", self.glow.dust_alpha[0]),
+            ("glow.dust_alpha[1]", self.glow.dust_alpha[1]),
+            ("sky.star_alpha[0]", self.sky.star_alpha[0]),
+            ("sky.star_alpha[1]", self.sky.star_alpha[1]),
+            ("text_alpha.prose", self.text_alpha.prose),
+            ("text_alpha.meta", self.text_alpha.meta),
+            ("text_alpha.inactive", self.text_alpha.inactive),
+            ("marks.halo_alpha", self.marks.halo_alpha),
+            ("marks.inactive_alpha", self.marks.inactive_alpha),
+            ("render.bloom", self.render.bloom),
+        ];
+        for (k, v) in unit {
             if !(v.is_finite() && (0.0..=1.0).contains(&v)) {
                 e.push(format!("{k} is {v}, outside 0..1"));
+            }
+        }
+        let boosts = [
+            ("marks.halo_boost", self.marks.halo_boost),
+            ("marks.core_boost", self.marks.core_boost),
+            ("marks.held_boost", self.marks.held_boost),
+            ("marks.focus_boost", self.marks.focus_boost),
+        ];
+        for (k, v) in boosts {
+            if !(v.is_finite() && (1.0..=4.0).contains(&v)) {
+                e.push(format!("{k} is {v}, outside 1..4"));
             }
         }
         for (k, v) in self.motion.full.fields() {
             if !(v.is_finite() && (0.0..=1.0).contains(&v)) && !(k == "drift" && v.is_finite() && (0.0..=4.0).contains(&v)) {
                 e.push(format!("motion.full.{k} is {v}, outside its range"));
             }
+        }
+        if self.render.tonemapping != Tonemap::None && crate::conformance::is_light(self) {
+            e.push("render.tonemapping must be none on a light sky: the tonemapper darkens it, and the contrast check does not model that".to_string());
         }
         // T5: reduced motion means no ambient motion at all
         for (k, v) in self.motion.reduced.fields() {

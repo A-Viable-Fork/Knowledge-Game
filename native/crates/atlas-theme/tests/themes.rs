@@ -59,6 +59,13 @@ fn a_theme_that_pulses_under_reduced_motion_is_refused() {
     assert!(e.iter().any(|m| m.contains("motion.reduced.pulse")), "{e:?}");
 }
 
+#[test]
+fn a_light_sky_through_the_tonemapper_is_refused() {
+    // the tonemapper darkens a cream sky by about a third, which the contrast check does not model
+    let e = parse_theme(&fixture("light-sky-tonemapped.json")).unwrap_err();
+    assert!(e.iter().any(|m| m.contains("render.tonemapping")), "{e:?}");
+}
+
 // T6 ----------------------------------------------------------------------------------------------
 
 #[test]

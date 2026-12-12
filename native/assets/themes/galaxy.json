@@ -3,7 +3,8 @@
   "ornament": "arm-dust",
   "sky": {
     "background": [0.027, 0.043, 0.110],
-    "star_field": [1.0, 1.0, 1.0]
+    "star_field": [1.0, 1.0, 1.0],
+    "star_alpha": [0.08, 0.30]
   },
   "text": {
     "title": "#eef2ff",
@@ -15,6 +16,7 @@
     "ink": "#eef2ff",
     "muted": "#a7b0d6"
   },
+  "text_alpha": { "prose": 0.85, "meta": 0.8, "inactive": 0.4 },
   "states": {
     "read": { "color": "#7ff0e6", "shape": "disc" },
     "secondary": { "color": "#f5c76a", "shape": "half-disc" },
@@ -29,8 +31,10 @@
     "core_alpha": 0.30,
     "arm": [0.5, 0.94, 0.9],
     "arm_alpha": 0.10,
-    "dust": [0.87, 0.9, 1.0]
+    "dust": [0.87, 0.9, 1.0],
+    "dust_alpha": [0.15, 0.50]
   },
+  "marks": { "halo_alpha": 0.5, "halo_boost": 1.6, "core_boost": 2.2, "held_boost": 1.8, "focus_boost": 1.5, "inactive_alpha": 0.12 },
   "edges": {
     "line": "#8fb8ff",
     "weak": "#f5c76a",
@@ -47,5 +51,6 @@
   "motion": {
     "full": { "twinkle": 0.22, "pulse": 0.5, "parallax": 0.45, "zoom_parallax": 0.04, "drift": 1.0 },
     "reduced": { "twinkle": 0.0, "pulse": 0.0, "parallax": 0.0, "zoom_parallax": 0.0, "drift": 0.0 }
-  }
+  },
+  "render": { "tonemapping": "tony_mc_mapface", "bloom": 0.3 }
 }
