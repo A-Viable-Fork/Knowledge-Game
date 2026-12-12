@@ -8,7 +8,9 @@
 use crate::input::{fly, go_to_claim, open};
 use crate::state::*;
 use atlas_core::kernel::Glyph;
-use atlas_core::state::{claim_state, glyph_state};
+use atlas_core::commands::{COMMANDS, Entry, palette};
+use atlas_core::search::search_atlas;
+use atlas_core::state::{ClaimState, claim_state, glyph_state};
 use atlas_theme::{Colour, Shape, StarInput, StateName, Theme};
 use atlas_core::world::ClaimKey;
 use atlas_core::zoom;
@@ -87,6 +89,26 @@ fn dot(p: &egui::Painter, c: egui::Pos2, shape: Shape, colour: egui::Color32) {
     }
 }
 
+/// How many search results the panel lists before it asks for more of the query.
+const SEARCH_ROWS: usize = 8;
+const PALETTE_W: f32 = 460.0;
+const SEARCH_KINDS: [ClaimState; 4] = [ClaimState::Read, ClaimState::Secondary, ClaimState::Conjecture, ClaimState::Killed];
+
+trait AppendAbout {
+    fn append_about(self, about: &str, pal: Pal) -> egui::WidgetText;
+}
+
+impl AppendAbout for egui::RichText {
+    /// A palette row: the name on one line, what it does under it in the muted colour.
+    fn append_about(self, about: &str, pal: Pal) -> egui::WidgetText {
+        let mut job = egui::text::LayoutJob::default();
+        let style = egui::Style::default();
+        self.append_to(&mut job, &style, egui::FontSelection::Default, egui::Align::LEFT);
+        egui::RichText::new(about).size(12.0).color(c32(pal.muted)).append_to(&mut job, &style, egui::FontSelection::Default, egui::Align::LEFT);
+        job.into()
+    }
+}
+
 fn frame(p: Pal) -> egui::Frame {
     egui::Frame::new().fill(p.panel).stroke(egui::Stroke::new(1.0, p.rule)).corner_radius(10).inner_margin(12)
 }
@@ -138,6 +160,7 @@ pub fn panels(
     mut flight: ResMut<Flight>,
     vp: Res<Viewport>,
     time: Res<Time>,
+    actions: Res<crate::actions::Actions>,
 ) {
     let Ok(ctx) = contexts.ctx_mut() else { return };
     let ctx = ctx.clone();
@@ -165,13 +188,14 @@ pub fn panels(
         ui.label(egui::RichText::new("Atlas").size(26.0).strong());
         let a = &atlas.0;
         let live: Vec<usize> = (0..a.galaxies.len()).filter(|&g| a.live(g, u.os)).collect();
-        let claims: usize = live.iter().map(|&g| a.galaxies[g].kernel.claims.iter().filter(|c| u.os || c.glyph != Glyph::Killed).count()).sum();
+        // killed claims show in both views, dimmed (D5), so both counts include them
+        let claims: usize = live.iter().map(|&g| a.galaxies[g].kernel.claims.len()).sum();
+        let killed: usize = live.iter().map(|&g| a.galaxies[g].kernel.claims.iter().filter(|c| c.glyph == Glyph::Killed).count()).sum();
         let snap = if u.os {
-            let killed: usize = live.iter().map(|&g| a.galaxies[g].kernel.claims.iter().filter(|c| c.glyph == Glyph::Killed).count()).sum();
             let held: usize = live.iter().map(|&g| a.galaxies[g].kernel.claims.iter().filter(|c| c.held).count()).sum();
             format!("Full record \u{b7} {} essays \u{b7} {claims} claims \u{b7} {killed} killed \u{b7} {held} held", live.len())
         } else {
-            format!("Public snapshot \u{b7} {} essays \u{b7} {claims} claims", live.len())
+            format!("Public snapshot \u{b7} {} essays \u{b7} {claims} claims \u{b7} {killed} killed", live.len())
         };
         ui.label(egui::RichText::new(snap).size(13.0).color(c32(pal.muted)));
         ui.horizontal(|ui| {
@@ -206,13 +230,13 @@ pub fn panels(
                                 chip(ui, pal, lens.glyph_mut(g), g.name(), state_col(gi, g));
                             }
                             chip(ui, pal, &mut lens.weak_only, "weakest links", pal.ink);
+                            chip(ui, pal, &mut lens.killed, "killed", state_col(gi, Glyph::Killed));
                             if u.os {
-                                chip(ui, pal, &mut lens.killed, "killed", state_col(gi, Glyph::Killed));
                                 chip(ui, pal, &mut lens.held_only, "held only", themes.of(gi).states.held.color);
                             }
                         });
                     } else {
-                        let mut on: Vec<&str> = Glyph::ALL.iter().filter(|g| lens.glyph(**g) && (u.os || **g != Glyph::Killed)).map(|g| g.name()).collect();
+                        let mut on: Vec<&str> = Glyph::ALL.iter().filter(|g| lens.glyph(**g)).map(|g| g.name()).collect();
                         if lens.weak_only {
                             on.push("weakest links only");
                         }
@@ -228,6 +252,66 @@ pub fn panels(
                     ui.label(egui::RichText::new("Zoom into a galaxy to change its lens. Each keeps its own.").size(12.0).color(c32(pal.muted)));
                 }
             });
+        });
+        // search every galaxy this view shows (U5); killed claims are listed dimmed, never dropped (D5)
+        ui.add_space(6.0);
+        frame(pal).show(ui, |ui| {
+            ui.set_width(LEFT_W - 46.0);
+            let te = ui.add(egui::TextEdit::singleline(&mut u.search).hint_text("Search claims by id or words (/)").desired_width(f32::INFINITY));
+            if std::mem::take(&mut u.focus_search) {
+                te.request_focus();
+            }
+            let enter = te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            ui.horizontal_wrapped(|ui| {
+                for st in SEARCH_KINDS {
+                    let mut on = !u.search_off.contains(&st);
+                    chip(ui, pal, &mut on, st.name(), themes.sky.style(StateName::of(st)).color);
+                    u.search_off.retain(|x| *x != st);
+                    if !on {
+                        u.search_off.push(st);
+                    }
+                }
+            });
+            if u.search.trim().is_empty() {
+                return;
+            }
+            let kinds: Vec<ClaimState> = SEARCH_KINDS.into_iter().filter(|k| !u.search_off.contains(k)).collect();
+            let hits = search_atlas(&atlas.0, &u.search, u.os, &kinds);
+            let shown: Vec<_> = hits.iter().filter(|h| h.shown).collect();
+            if enter && let Some(h) = shown.first() {
+                open_key = Some(h.key);
+            }
+            if shown.is_empty() {
+                ui.label(egui::RichText::new("No claim matches in this view").size(12.0).color(c32(pal.muted)));
+            }
+            for h in shown.iter().take(SEARCH_ROWS) {
+                let c = atlas.0.claim(h.key);
+                let style = themes.of(h.key.galaxy).star(StarInput { state: claim_state(c), held: c.held });
+                let excerpt: String = c.text.chars().take(44).collect();
+                let more = if c.text.chars().count() > 44 { "\u{2026}" } else { "" };
+                let (ink, dot_alpha, tag) = if h.hit.killed { (pal.muted, 110, " \u{b7} killed") } else { (pal.ink, 255, "") };
+                ui.horizontal(|ui| {
+                    let (r, p) = ui.allocate_painter(egui::vec2(10.0, 14.0), egui::Sense::hover());
+                    let [cr, cg, cb] = style.color.u8();
+                    dot(&p, r.rect.center(), style.shape, egui::Color32::from_rgba_unmultiplied(cr, cg, cb, dot_alpha));
+                    let t = egui::RichText::new(format!("{}{tag}\n{excerpt}{more}", c.id)).size(12.0).color(c32(ink));
+                    if ui.add(egui::Label::new(t).sense(egui::Sense::click()).wrap()).clicked() {
+                        open_key = Some(h.key);
+                    }
+                });
+            }
+            let extra = shown.len().saturating_sub(SEARCH_ROWS);
+            let hidden = hits.len() - shown.len();
+            let mut tail = Vec::new();
+            if extra > 0 {
+                tail.push(format!("{extra} more: type more of the id or words"));
+            }
+            if hidden > 0 {
+                tail.push(format!("{hidden} hidden by a lens"));
+            }
+            if !tail.is_empty() {
+                ui.label(egui::RichText::new(tail.join(" \u{b7} ")).size(12.0).color(c32(pal.muted)));
+            }
         });
     });
 
@@ -466,6 +550,57 @@ pub fn panels(
             });
         }
     });
+    // the command palette (U6): the map's commands from the one table, then the node's actions,
+    // which it lists and never runs
+    if u.palette {
+        egui::Area::new(egui::Id::new("palette")).anchor(egui::Align2::CENTER_TOP, [0.0, 72.0]).order(egui::Order::Foreground).show(&ctx, |ui| {
+            frame(pal).show(ui, |ui| {
+                ui.set_width(PALETTE_W.min(vp.w - 40.0));
+                let te = ui.add(egui::TextEdit::singleline(&mut u.palette_query).hint_text("Type a command or an action").desired_width(f32::INFINITY));
+                te.request_focus();
+                let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                // the box has the keyboard, so Esc is read here; the map's own Esc never sees it
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    u.palette = false;
+                }
+                let entries = palette(&u.palette_query, &actions.list);
+                let mut chosen: Option<Entry> = if enter { entries.first().copied() } else { None };
+                for e in &entries {
+                    let (name, about, key) = match e {
+                        Entry::Command(d) => (d.name.to_string(), d.about.to_string(), Some(d.key)),
+                        Entry::Action(a) => (a.name.clone(), if a.sudo { format!("{} (asks for your password)", a.about) } else { a.about.clone() }, None),
+                    };
+                    ui.horizontal(|ui| {
+                        let t = egui::RichText::new(format!("{name}\n")).size(13.0).strong().color(c32(pal.ink));
+                        let r = ui.add(egui::Label::new(t.append_about(&about, pal)).sense(egui::Sense::click()).wrap());
+                        if let Some(k) = key {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                                ui.label(egui::RichText::new(k.to_string()).size(12.0).strong().color(c32(pal.muted)));
+                            });
+                        }
+                        if r.clicked() {
+                            chosen = Some(*e);
+                        }
+                    });
+                }
+                if entries.is_empty() {
+                    ui.label(egui::RichText::new("Nothing matches").size(12.0).color(c32(pal.muted)));
+                }
+                if let Some(n) = &actions.note {
+                    ui.label(egui::RichText::new(n).size(11.0).color(c32(pal.muted)));
+                }
+                ui.label(egui::RichText::new(format!("{} commands \u{b7} Enter runs the first \u{b7} Esc closes", COMMANDS.len())).size(11.0).color(c32(pal.muted)));
+                match chosen {
+                    Some(Entry::Command(d)) => run(u, d.cmd),
+                    Some(Entry::Action(a)) => {
+                        u.palette = false;
+                        u.notices.push(format!("{} runs from the Research OS menu for now; the map lists it but does not run it.", a.name));
+                    }
+                    None => {}
+                }
+            });
+        });
+    }
     egui::Area::new(egui::Id::new("hint")).anchor(egui::Align2::LEFT_BOTTOM, [16.0, -10.0 - sheet]).show(&ctx, |ui| {
         ui.label(egui::RichText::new("Scroll or pinch to zoom \u{b7} drag to pan \u{b7} click a claim for its card \u{b7} drop a kernel file to add a galaxy").size(12.0).color(c32(pal.muted)));
     });

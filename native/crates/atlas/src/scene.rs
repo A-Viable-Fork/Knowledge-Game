@@ -8,7 +8,6 @@
 //   the layout and only its scale changes afterwards.
 
 use crate::state::*;
-use atlas_core::kernel::Glyph;
 use atlas_core::state::claim_state;
 use atlas_theme::glow::{self, GlowKind};
 use atlas_theme::support::{self, Strand};
@@ -163,20 +162,16 @@ pub fn spawn_support(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, m
 /// as text becomes readable, with the theme's slow flow along it.
 #[allow(clippy::too_many_arguments)]
 pub fn update_support(
-    keys: Res<ButtonInput<KeyCode>>,
     atlas: Res<AtlasRes>,
     themes: Res<Themes>,
     cam: Res<Cam>,
     vp: Res<Viewport>,
     time: Res<Time>,
-    mut ui: ResMut<Ui>,
+    ui: Res<Ui>,
     mut layer: ResMut<SupportLayer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut q: Query<(&Mesh2d, &mut Visibility), With<SupportMesh>>,
 ) {
-    if keys.just_pressed(KeyCode::KeyU) {
-        ui.underground = !ui.underground;
-    }
     let Ok((handle, mut vis)) = q.single_mut() else { return };
     if !ui.underground {
         *vis = Visibility::Hidden;
@@ -262,14 +257,13 @@ type DrawnByTheme = Or<(With<GalaxyGlow>, With<ArmDust>, With<RunText>, With<Sta
 #[allow(clippy::too_many_arguments)]
 pub fn switch_theme(
     mut commands: Commands,
-    keys: Res<ButtonInput<KeyCode>>,
     mut themes: ResMut<Themes>,
     mut ui: ResMut<Ui>,
     mut spawned: ResMut<Spawned>,
     mut clear: ResMut<ClearColor>,
     drawn: Query<Entity, DrawnByTheme>,
 ) {
-    let want = ui.switch_theme.take().or_else(|| keys.just_pressed(KeyCode::KeyT).then(|| themes.next_name()));
+    let want = ui.switch_theme.take().or_else(|| std::mem::take(&mut ui.next_theme).then(|| themes.next_name()));
     let Some(name) = want else { return };
     if name == themes.sky.name {
         return;
@@ -394,13 +388,7 @@ pub fn update_text(
         }
         let px = run.size * k;
         let (cx, cy) = g.center;
-        // public mode never shows a killed claim, not even as dimmed words in the full text
-        let killed_hidden = !ui.os
-            && match run.role {
-                Role::Claim(ci) | Role::Meta(ci) => g.kernel.claims[ci].glyph == Glyph::Killed,
-                _ => false,
-            };
-        let on = !killed_hidden && a.live(rt.galaxy, ui.os) && al > 0.01 && px >= MIN_PX && overlaps(view, cx + run.x, cy + run.y, run.w, run.size * LH);
+        let on = a.live(rt.galaxy, ui.os) && al > 0.01 && px >= MIN_PX && overlaps(view, cx + run.x, cy + run.y, run.w, run.size * LH);
         if !on {
             vis.set_if_neq(Visibility::Hidden);
             continue;
@@ -466,9 +454,7 @@ pub fn update_stars(
         let shown = a.shown(s.key, ui.os);
         let onscreen = x > view.0 - margin && x < view.2 + margin && y > view.1 - margin && y < view.3 + margin;
         let focus = ui.focus == Some(s.key);
-        let public_killed = !ui.os && a.claim(s.key).glyph == Glyph::Killed;
         let want = onscreen
-            && !public_killed
             && a.live(s.key.galaxy, ui.os)
             && match s.layer {
                 StarLayer::Held => ui.os && a.claim(s.key).held && shown,

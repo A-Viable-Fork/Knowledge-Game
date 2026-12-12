@@ -5,6 +5,7 @@
 // Invariant: everything here is deterministic for the same inputs.
 
 pub mod camera;
+pub mod commands;
 pub mod kernel;
 pub mod layout;
 pub mod search;

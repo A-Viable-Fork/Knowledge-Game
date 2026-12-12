@@ -5,6 +5,7 @@
 // Invariant: kernels are read only through `atlas_core::KernelSource`; the camera never moves a
 //   node.
 
+mod actions;
 mod args;
 mod capture;
 mod input;
@@ -76,7 +77,7 @@ fn main() {
         }
     }
 
-    let mut ui = Ui { os: args.os, reduced_motion: args.reduced_motion, underground: args.support, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), ..default() };
+    let mut ui = Ui { os: args.os, reduced_motion: args.reduced_motion, underground: args.support, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), palette: args.palette, search: args.search.clone().unwrap_or_default(), ..default() };
     let settings = match &args.theme_settings {
         None => atlas_theme::Settings::default(),
         Some(p) => match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
@@ -161,6 +162,7 @@ fn main() {
     .insert_resource(cam)
     .insert_resource(vp)
     .insert_resource(ui)
+    .insert_resource(actions::load(args.actions.as_deref()))
     .insert_resource(Flight::default())
     .insert_resource(FontSet { display: Handle::default(), text: Handle::default(), semi: Handle::default(), measure: fonts })
     .init_resource::<scene::Spawned>()

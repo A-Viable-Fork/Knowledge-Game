@@ -166,8 +166,20 @@ pub fn camera_input(
         if keys.just_pressed(KeyCode::Equal) || keys.just_pressed(KeyCode::NumpadAdd) { cam.zoom_at(&vp, center, 1.4); moved = true; }
         if keys.just_pressed(KeyCode::Minus) || keys.just_pressed(KeyCode::NumpadSubtract) { cam.zoom_at(&vp, center, 1.0 / 1.4); moved = true; }
         if keys.just_pressed(KeyCode::Escape) {
-            ui.card_open = false;
-            ui.focus = None;
+            if ui.palette {
+                ui.palette = false;
+            } else {
+                ui.card_open = false;
+                ui.focus = None;
+            }
+        }
+        // the map's shortcuts, from the one command table the palette shows
+        for (code, c) in [(KeyCode::KeyP, 'P'), (KeyCode::Slash, '/'), (KeyCode::KeyC, 'C'), (KeyCode::KeyU, 'U'), (KeyCode::KeyT, 'T')] {
+            if keys.just_pressed(code)
+                && let Some(cmd) = atlas_core::commands::for_key(c)
+            {
+                run(&mut ui, cmd);
+            }
         }
         if moved {
             flight.0 = None;

@@ -24,7 +24,7 @@ pub struct Lens {
     pub read: bool,
     pub secondary: bool,
     pub conjecture: bool,
-    /// OS mode only; public mode never shows killed claims
+    /// killed claims show in every view, dimmed by the theme (D5)
     pub killed: bool,
     /// show only weak claims and the claims resting directly on one
     pub weak_only: bool,
@@ -161,9 +161,6 @@ impl Atlas {
         }
         let c = self.claim(k);
         let lens = &self.galaxies[k.galaxy].lens;
-        if c.glyph == Glyph::Killed && !os {
-            return false;
-        }
         if !lens.glyph(c.glyph) {
             return false;
         }

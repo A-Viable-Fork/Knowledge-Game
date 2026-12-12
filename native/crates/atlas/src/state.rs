@@ -123,6 +123,41 @@ pub struct Ui {
     pub switch_theme: Option<String>,
     /// the underground support layer: every support link drawn beneath the stars
     pub underground: bool,
+    /// move to the next theme on the next frame (T, or the palette)
+    pub next_theme: bool,
+    /// the command palette is open (P)
+    pub palette: bool,
+    pub palette_query: String,
+    /// the claim search box and the claim states it leaves out
+    pub search: String,
+    pub search_off: Vec<atlas_core::state::ClaimState>,
+    /// put the cursor in the search box on the next frame (/, or the palette)
+    pub focus_search: bool,
+}
+
+/// Run one of the map's commands, from its key or from the palette.
+pub fn run(ui: &mut Ui, cmd: atlas_core::commands::Command) {
+    use atlas_core::commands::Command::*;
+    match cmd {
+        Palette => {
+            ui.palette = !ui.palette;
+            ui.palette_query.clear();
+        }
+        FlyTo => {
+            ui.palette = false;
+            ui.focus_search = true;
+        }
+        OpenCard => {
+            ui.palette = false;
+            if ui.focus.is_some() {
+                ui.card_open = true;
+            } else {
+                ui.notices.push("No claim in focus: click a star or search for one first.".into());
+            }
+        }
+        Underground => ui.underground = !ui.underground,
+        SwitchTheme => ui.next_theme = true,
+    }
 }
 
 /// Logical size of the primary window, refreshed every frame.
