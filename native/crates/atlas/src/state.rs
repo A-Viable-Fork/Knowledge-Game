@@ -26,6 +26,8 @@ pub struct Themes {
     pub settings: Settings,
     pub sky: Theme,
     pub per_galaxy: Vec<Theme>,
+    /// bumped on every switch, so the scene knows to redraw every galaxy
+    pub epoch: u32,
 }
 
 impl Themes {
@@ -39,7 +41,25 @@ impl Themes {
             }),
             None => registry.default_theme().clone(),
         };
-        (Themes { registry, settings, sky, per_galaxy: Vec::new() }, notes)
+        (Themes { registry, settings, sky, per_galaxy: Vec::new(), epoch: 0 }, notes)
+    }
+
+    /// Make `name` the default theme. Galaxies that a domain or kernel setting gives a theme keep
+    /// it; the rest are resolved again on the next frame.
+    pub fn switch_to(&mut self, name: &str) -> Result<(), String> {
+        let t = self.registry.get(name).ok_or_else(|| format!("Theme {name} is not installed"))?.clone();
+        self.settings.default_theme = Some(name.to_string());
+        self.sky = t;
+        self.per_galaxy.clear();
+        self.epoch += 1;
+        Ok(())
+    }
+
+    /// The installed theme after the current default, wrapping round.
+    pub fn next_name(&self) -> String {
+        let names: Vec<&str> = self.registry.names().collect();
+        let i = names.iter().position(|n| *n == self.sky.name).unwrap_or(0);
+        names[(i + 1) % names.len()].to_string()
     }
 
     pub fn of(&self, galaxy: usize) -> &Theme {
@@ -101,6 +121,8 @@ pub struct Ui {
     pub notices: Vec<String>,
     pub card_open: bool,
     pub quant_step: f32,
+    /// a theme the user picked in the panels, applied by the scene on the next frame
+    pub switch_theme: Option<String>,
 }
 
 /// Logical size of the primary window, refreshed every frame.

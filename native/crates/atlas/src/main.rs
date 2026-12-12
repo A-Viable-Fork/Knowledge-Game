@@ -88,6 +88,11 @@ fn main() {
             }
         },
     };
+    let mut settings = settings;
+    if let Some(name) = &args.theme {
+        // the flag picks the default; domain and kernel choices in the settings still apply
+        settings.default_theme = Some(name.clone());
+    }
     let (themes, notes) = Themes::new(settings);
     ui.notices.extend(notes);
     let mut cam = overview(&atlas, ui.os, &vp);
@@ -174,6 +179,8 @@ fn main() {
             input::camera_input,
             input::advance_flight,
             input::apply_camera,
+            scene::switch_theme,
+            apply_render,
             scene::resolve_themes,
             scene::spawn_galaxies,
             scene::update_text,
@@ -184,7 +191,7 @@ fn main() {
         )
             .chain(),
     )
-    .add_systems(EguiPrimaryContextPass, (ui::setup_fonts, ui::panels).chain());
+    .add_systems(EguiPrimaryContextPass, (ui::setup_fonts, ui::apply_visuals, ui::panels).chain());
     if let Some(c) = capture {
         app.insert_resource(c).add_systems(Update, capture::run_capture.after(scene::draw_edges));
     }
@@ -197,6 +204,36 @@ fn load_fonts(mut set: ResMut<FontSet>, mut fonts: ResMut<Assets<Font>>) {
     set.semi = fonts.add(Font::from_bytes(SEMI.to_vec()));
 }
 
+/// The camera that draws the starfield, as opposed to the panels' overlay.
+#[derive(Component)]
+struct SkyCamera;
+
+/// The default theme's tonemapper and bloom on the starfield camera, set again when the theme switches.
+fn apply_render(mut commands: Commands, themes: Res<Themes>, cam: Query<Entity, With<SkyCamera>>, mut seen: Local<Option<u32>>) {
+    if *seen == Some(themes.epoch) {
+        return;
+    }
+    let Ok(e) = cam.single() else { return };
+    let r = themes.sky.render;
+    let mut ec = commands.entity(e);
+    ec.insert(match r.tonemapping {
+        atlas_theme::Tonemap::TonyMcMapface => Tonemapping::TonyMcMapface,
+        atlas_theme::Tonemap::None => Tonemapping::None,
+    });
+    if r.bloom > 0.0 {
+        // only HDR highlights (stars, held rings) bloom; text stays below the threshold
+        ec.insert(Bloom {
+            intensity: r.bloom,
+            prefilter: BloomPrefilter { threshold: 1.0, threshold_softness: 0.4 },
+            composite_mode: BloomCompositeMode::Additive,
+            ..Bloom::NATURAL
+        });
+    } else {
+        ec.remove::<Bloom>();
+    }
+    *seen = Some(themes.epoch);
+}
+
 fn setup_camera(mut commands: Commands, mut store: ResMut<GizmoConfigStore>, mut egui: ResMut<EguiGlobalSettings>) {
     // The panels draw on their own overlay camera: bevy_egui's 2D pass runs before the HDR
     // post-processing chain, which drops its output when bloom is on.
@@ -207,19 +244,8 @@ fn setup_camera(mut commands: Commands, mut store: ResMut<GizmoConfigStore>, mut
         RenderLayers::layer(31),
         PrimaryEguiContext,
     ));
-    commands.spawn((
-        Camera2d,
-        bevy::camera::Hdr,
-        Tonemapping::TonyMcMapface,
-        DebandDither::Enabled,
-        // only HDR highlights (stars, held rings) bloom; text stays below the threshold
-        Bloom {
-            intensity: 0.3,
-            prefilter: BloomPrefilter { threshold: 1.0, threshold_softness: 0.4 },
-            composite_mode: BloomCompositeMode::Additive,
-            ..Bloom::NATURAL
-        },
-    ));
+    // tonemapping and bloom come from the theme, set by apply_render
+    commands.spawn((Camera2d, bevy::camera::Hdr, Tonemapping::None, DebandDither::Enabled, SkyCamera));
     let (cfg, _) = store.config_mut::<DefaultGizmoConfigGroup>();
     cfg.line.width = 1.4;
 }

@@ -1,0 +1,3 @@
+# Known contrast findings of the built-in themes (key, tab, ratio), written by
+# cargo test -p atlas-theme --test contrast write_baseline -- --ignored. See conformance.rs.
+galaxy/invented-lighthouse/core of claim 7	2.6823

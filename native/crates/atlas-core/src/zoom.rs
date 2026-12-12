@@ -31,6 +31,11 @@ pub fn alpha(level: usize, k: f32) -> f32 {
     if level < 4 { a * (1.0 - fade_in(px(level + 1, k))) } else { a }
 }
 
+/// The thesis waits for the title to settle before it fades in, on top of level 0's fade.
+pub fn thesis_fade(k: f32) -> f32 {
+    smoothstep(0.3, 0.5, k)
+}
+
 /// Deepest level whose text is at least readable size.
 pub fn depth(k: f32) -> usize {
     (1..5).filter(|&l| px(l, k) >= READABLE).max().unwrap_or(0)

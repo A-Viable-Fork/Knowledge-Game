@@ -20,6 +20,9 @@
 //! let _bad: atlas_theme::OrnamentFn = |l: &mut GalaxyLayout, _id: &str| { l.radius = 0.0; Vec::new() };
 //! ```
 
+pub mod conformance;
+pub mod glow;
+pub mod marks;
 pub mod ornament;
 pub mod registry;
 pub mod resolve;
@@ -30,4 +33,4 @@ pub use ornament::OrnamentFn;
 pub use registry::Registry;
 pub use resolve::{Settings, resolve};
 pub use shapes::Shape;
-pub use tokens::{Colour, StarInput, StateName, Theme};
+pub use tokens::{Colour, Render, StarInput, StateName, Theme, Tonemap};

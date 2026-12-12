@@ -21,7 +21,8 @@ configuration: the Vulkan loader finds the driver through `/run/opengl-driver`. 
 and runs here against nixpkgs' own lavapipe; it is untried on NixOS itself.
 
 Other runs: `nix run ./native` (the bundled invented fixture), `--os` (OS mode), `--claim R-NOOUTSIDE`
-(arrive at a claim with its card open), `--reduced-motion`, `--theme-settings FILE` (your theme
+(arrive at a claim with its card open), `--reduced-motion`, `--theme NAME` (start in another installed theme; `T` or the Theme
+button under the level ladder steps through them), `--theme-settings FILE` (your theme
 choices, below). `nix develop ./native` gives a shell
 where `cargo run --release -p atlas -- --kernels DIR` works. `atlas --help` lists every flag.
 
@@ -54,12 +55,16 @@ window adds a galaxy.
   trait, so a web build supplies its own.
 - `crates/atlas-theme/`: the theme layer, engine-free like the core. `ornament.rs` holds
   decoration computed from a finished layout (the galaxy theme's arm dust), `tokens.rs` a theme's
-  colours, star shapes and motion as data, `shapes.rs` the star shapes, `registry.rs` the
-  installed themes, `resolve.rs` the per-galaxy choice. Placement is the core's and the same in
+  colours, star shapes, motion and tonemapping as data, `shapes.rs` the star shapes, `glow.rs` and
+  `marks.rs` the sizes and strengths of the glows and stars the app draws, `conformance.rs` the
+  contrast check, `registry.rs` the installed themes, `resolve.rs` the per-galaxy choice. Placement is the core's and the same in
   every theme; a theme sees a claim only as a state and a held flag.
-- `assets/themes/galaxy.json`: the galaxy theme, today's colours moved out of the app unchanged,
+- `assets/themes/galaxy.json`: the galaxy theme, the app's colours moved out of it (then softened
+  in P2 to pass the contrast check),
   with one shape per state: disc for read, half-filled disc for secondary, ring for conjecture,
   cross for killed, diamond for a question (no state), and a thin outer ring for held.
+- `assets/themes/star-chart.json`: a light theme, dark ink on a cream sky with no twinkle, the
+  same six shapes, and no tonemapper (a light sky must not use one).
 - `crates/atlas/`: the Bevy app. `scene.rs` draws, `input.rs` moves the camera, `ui.rs` draws the
   panels, `io.rs` reads directories and dropped files, `capture.rs` runs `--screenshot` and
   `--sweep`.
@@ -131,6 +136,19 @@ drawings (T6); and the per-galaxy choice is pure, goes default, domain, kernel, 
 shapes, and refuses shapes that merge two states with the pair named. Each check has a broken
 fixture in `crates/atlas-theme/tests/fixtures/` (or, for T7, the old dust) that it must reject.
 
+The contrast check (T3, `tests/contrast.rs`) uses the web app's formula, checked against it on six
+colour pairs. It composites what lies behind each line of text, averaged over one em: the sky,
+background stars, galaxy glows, arm dust and nearby star halos, at the zooms where the line is fully
+shown. Large text (levels 0 and 1) needs 3:1, the rest 4.5:1, every star state's mark 3:1 against
+its surround, and panel text 4.5:1 on its fill. The star chart passes with nothing short. The
+galaxy theme had 30 places short, mostly the thesis and the titles of galaxies with many parts on
+the bright core glow; its core glow went from 0.30 to 0.12, its arm glow from 0.10 to 0.05 and its
+star halos from 0.5 to 0.35, and its thesis and headings were brightened, which leaves one: a
+star core beside a neighbour's halo at 2.7:1. It is kept in `tests/contrast-baseline.txt`, which
+can only shrink: a new shortfall, one that gets worse, or one that is fixed but still listed fails the
+test. The check does not model support lines, star cores or the tonemapper; for the galaxy theme,
+drawn through one, its numbers are an estimate (see the head of `conformance.rs`).
+
 ## Themes
 
 Each galaxy resolves its own theme from a settings file given with `--theme-settings`:
@@ -146,8 +164,8 @@ Each galaxy resolves its own theme from a settings file given with `--theme-sett
 Later entries win: your default, then a rule by the kernel's `document.domain`, then a choice for
 that document id, then your own star shapes for every galaxy, then for that document. Shapes are
 `disc`, `half-disc`, `ring`, `cross`, `outer-ring` and `diamond`; a choice that gives two states one
-shape is refused, the galaxy keeps your default theme, and the load report says which pair. Only
-`galaxy` is installed so far. The settings live with you, never in a kernel file.
+shape is refused, the galaxy keeps your default theme, and the load report says which pair. Installed:
+`galaxy` and `star-chart`. The settings live with you, never in a kernel file.
 
 ## Open questions this code does not settle
 

@@ -26,20 +26,23 @@ fn built_in_themes_validate() {
 }
 
 #[test]
-fn galaxy_keeps_todays_colours() {
-    // moved byte for byte from atlas/src/state.rs and ui.rs (the constants this branch removes)
+fn galaxy_keeps_its_colours() {
+    // moved byte for byte from atlas/src/state.rs and ui.rs in P1; in P2 the glow, star halos,
+    // thesis and headings were softened or brightened to pass the contrast check (SK-34)
     let t = Registry::builtin().default_theme().clone();
     let hex = |c: atlas_theme::Colour| {
         let [r, g, b] = c.u8();
         (r as u32) << 16 | (g as u32) << 8 | b as u32
     };
     assert_eq!(t.sky.background.srgb(), [0.027, 0.043, 0.110]);
-    assert_eq!([hex(t.text.ink), hex(t.text.muted), hex(t.text.heading), hex(t.text.summary), hex(t.text.prose)], [0xeef2ff, 0xa7b0d6, 0x8fb8ff, 0xdfe6ff, 0xc9d0ee]);
+    assert_eq!([hex(t.text.ink), hex(t.text.muted), hex(t.text.heading), hex(t.text.summary), hex(t.text.prose)], [0xeef2ff, 0xa7b0d6, 0xb7d0ff, 0xdfe6ff, 0xc9d0ee]);
+    assert_eq!(hex(t.text.thesis), 0xeef2ff);
+    assert_eq!(t.marks.halo_alpha, 0.35);
     let s = &t.states;
     assert_eq!([hex(s.read.color), hex(s.secondary.color), hex(s.conjecture.color), hex(s.killed.color), hex(s.held.color)], [0x7ff0e6, 0xf5c76a, 0xb9a3ff, 0xff5d5d, 0xff7aa8]);
     assert_eq!(t.glow.arm.srgb(), [0.5, 0.94, 0.9]);
     assert_eq!(t.glow.dust.srgb(), [0.87, 0.9, 1.0]);
-    assert_eq!((t.glow.core_alpha, t.glow.arm_alpha), (0.30, 0.10));
+    assert_eq!((t.glow.core_alpha, t.glow.arm_alpha), (0.12, 0.05));
     assert_eq!((t.panel.fill, t.panel.chip, hex(t.panel.rule)), ([14, 21, 46, 238], [20, 28, 60, 230], 0x26305c));
 }
 
@@ -57,6 +60,13 @@ fn reduced_motion_is_still() {
 fn a_theme_that_pulses_under_reduced_motion_is_refused() {
     let e = parse_theme(&fixture("reduced-motion-pulse.json")).unwrap_err();
     assert!(e.iter().any(|m| m.contains("motion.reduced.pulse")), "{e:?}");
+}
+
+#[test]
+fn a_light_sky_through_the_tonemapper_is_refused() {
+    // the tonemapper darkens a cream sky by about a third, which the contrast check does not model
+    let e = parse_theme(&fixture("light-sky-tonemapped.json")).unwrap_err();
+    assert!(e.iter().any(|m| m.contains("render.tonemapping")), "{e:?}");
 }
 
 // T6 ----------------------------------------------------------------------------------------------
