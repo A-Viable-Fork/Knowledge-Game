@@ -1,13 +1,13 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "c18ece1cd8dafdfe7119ab77aec25ac84c6ec41f",
+  "source_commit": "ebad33292055ea3916bfccaa77c6cc0165eed1b0",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "20223e265aa852dcf0829e3e3ee6036dbc4f5cae59db71d8057246bf0674fab7",
+  "artifact_hash": "0f9ebd42d8c91d33ddc4c97f567eb6d29a3600bff91dfe9945faebe60fe9fd35",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
@@ -42,6 +42,7 @@
     "api/extension.js": "208d8846c09d4fc046c3def1dd56910f9abb7b1537ce6e2e410d317e0eb03153",
     "api/feed.js": "13f94bc379d863157f25a31193af15801e77288e4fcefd57363cca3404588a0e",
     "api/filter.js": "b70d2031c25e701e76b104b08800f688065d948d444b9ce68753e80c7328dc50",
+    "api/frontier.js": "c3ee51ecb4c5a47610b7a31c48403f5c9060c8db53325e9a2733896bf31c6aeb",
     "api/governance-hash.js": "ec9b4bbed1b79396c58da871c13b5a40625b2c38a85628d7a76c7d2fba4655c5",
     "api/inbound-gate.js": "c5d91f248d15f2917860cf9c194bc88887f3e0337de8da50487afd9b47a115d7",
     "api/kernel-designer.js": "34387d3a7d264490c7972496d2c820451b2ab0e38c132196203bad1da91bde90",
