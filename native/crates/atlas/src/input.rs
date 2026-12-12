@@ -43,6 +43,18 @@ pub fn advance_flight(mut flight: ResMut<Flight>, mut cam: ResMut<Cam>, time: Re
     }
 }
 
+/// Keep the camera near content (U8): once no flight is under way, pull the camera back so the view
+/// always overlaps the essays visible in this mode (`atlas_core::camera::clamp_pan`).
+pub fn keep_near_content(atlas: Res<AtlasRes>, ui: Res<Ui>, vp: Res<Viewport>, flight: Res<Flight>, mut cam: ResMut<Cam>) {
+    if flight.0.is_some() {
+        return;
+    }
+    let c = atlas_core::camera::clamp_pan(&atlas.0, ui.os, &cam, &vp);
+    if c != cam.0 {
+        cam.0 = c;
+    }
+}
+
 pub fn sync_viewport(windows: Query<&Window, With<PrimaryWindow>>, mut vp: ResMut<Viewport>) {
     if let Ok(w) = windows.single() {
         vp.w = w.width();

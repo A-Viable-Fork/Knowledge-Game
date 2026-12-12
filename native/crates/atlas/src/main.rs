@@ -179,6 +179,7 @@ fn main() {
             input::sync_viewport,
             input::camera_input,
             input::advance_flight,
+            input::keep_near_content,
             input::apply_camera,
             scene::switch_theme,
             apply_render,

@@ -265,6 +265,59 @@ pub fn panels(
         }
     });
 
+    let sheet = if u.card_open && u.focus.is_some() && !atlas_core::camera::is_wide(&vp) { atlas_core::camera::sheet_h(&vp) } else { 0.0 };
+    // where am I: every essay, then the essay, part and claim in view; each step flies where the
+    // level ladder would (`atlas_core::camera::trail`)
+    let steps = atlas_core::camera::trail(&atlas.0, u.os, &cam, u.focus, &vp, u.card_open);
+    let trail_at = if atlas_core::camera::is_wide(&vp) {
+        egui::Area::new(egui::Id::new("trail")).anchor(egui::Align2::CENTER_TOP, [0.0, 14.0])
+    } else {
+        egui::Area::new(egui::Id::new("trail")).anchor(egui::Align2::LEFT_BOTTOM, [16.0, -58.0 - sheet])
+    };
+    trail_at.show(&ctx, |ui| {
+        // a fixed width, as for the load report: a width that follows the text makes a centred area's
+        // position alternate between frames
+        ui.set_width(if atlas_core::camera::is_wide(&vp) { (vp.w - 2.0 * LEFT_W - 160.0).clamp(240.0, 760.0) } else { vp.w - 32.0 });
+        ui.horizontal_wrapped(|ui| {
+            for (i, st) in steps.iter().enumerate() {
+                if i > 0 {
+                    ui.label(egui::RichText::new("\u{203a}").size(13.0).color(c32(pal.muted)));
+                }
+                let last = i + 1 == steps.len();
+                let t = egui::RichText::new(&st.label).size(13.0).color(if last { c32(pal.ink) } else { c32(pal.muted) });
+                if ui.add(egui::Label::new(t).sense(egui::Sense::click()).truncate()).on_hover_text("Fly here").clicked() {
+                    go = Some(Cam(st.cam));
+                }
+            }
+        });
+    });
+
+    // nothing in view: an arrow on the edge pointing to the nearest claim, and a ladder button to
+    // fly there
+    let mut nearest: Option<ClaimKey> = None;
+    if let Some((key, _, (dx, dy))) = atlas_core::camera::nearest_content(&atlas.0, u.os, &cam, &vp) {
+        let (cx, cy) = (vp.w / 2.0, vp.h / 2.0);
+        // the furthest point along the direction that stays 70 pixels inside the window
+        let reach = ((cx - 70.0) / dx.abs().max(1e-3)).min((cy - 70.0) / dy.abs().max(1e-3));
+        let tip = egui::pos2(cx + dx * reach, cy + dy * reach);
+        let dir = egui::vec2(dx, dy);
+        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("nearest-arrow")));
+        painter.arrow(tip - dir * 28.0, dir * 28.0, egui::Stroke::new(3.0, c32(pal.accent)));
+        let at = tip - dir * 46.0;
+        painter.text(at, egui::Align2::CENTER_CENTER, "Nearest claim", egui::FontId::proportional(12.0), c32(pal.ink));
+        nearest = Some(key);
+    }
+
+    if let Some(key) = nearest {
+        egui::Area::new(egui::Id::new("nearest")).anchor(egui::Align2::RIGHT_TOP, [-16.0, 236.0]).show(&ctx, |ui| {
+            let b = egui::Button::new(egui::RichText::new("Fly to nearest claim").size(12.0).color(c32(pal.ink))).wrap_mode(egui::TextWrapMode::Extend).fill(pal.panel).min_size(egui::vec2(96.0, 22.0));
+            if ui.add(b).on_hover_text(atlas.0.claim(key).text.clone()).clicked() {
+                let level = zoom::depth(cam.k).max(3);
+                go = go_to_claim(&atlas, u, &vp, key, level).or(go);
+            }
+        });
+    }
+
     // claim card
     if let (true, Some(key)) = (u.card_open, u.focus) {
         let a = &atlas.0;
@@ -373,7 +426,6 @@ pub fn panels(
     }
 
     // hint and load report
-    let sheet = if u.card_open && u.focus.is_some() && !atlas_core::camera::is_wide(&vp) { atlas_core::camera::sheet_h(&vp) } else { 0.0 };
     egui::Area::new(egui::Id::new("report")).anchor(egui::Align2::LEFT_BOTTOM, [16.0, -32.0 - sheet]).constrain(false).show(&ctx, |ui| {
         // a fixed width: wrapped lines under a free width make the area's size, and so its anchored
         // position, alternate between frames
