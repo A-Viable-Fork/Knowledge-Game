@@ -191,6 +191,9 @@ pub struct Edges {
     pub line: Colour,
     pub weak: Colour,
     pub focused: Colour,
+    /// the underground support layer's strands, drawn beneath the stars when it is switched on
+    pub strand: Colour,
+    pub strand_alpha: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -216,11 +219,13 @@ pub struct Ambient {
     pub parallax: f32,
     pub zoom_parallax: f32,
     pub drift: f32,
+    /// depth of the slow brightness wave along the support layer's strands
+    pub flow: f32,
 }
 
 impl Ambient {
-    fn fields(&self) -> [(&'static str, f32); 5] {
-        [("twinkle", self.twinkle), ("pulse", self.pulse), ("parallax", self.parallax), ("zoom_parallax", self.zoom_parallax), ("drift", self.drift)]
+    fn fields(&self) -> [(&'static str, f32); 6] {
+        [("twinkle", self.twinkle), ("pulse", self.pulse), ("parallax", self.parallax), ("zoom_parallax", self.zoom_parallax), ("drift", self.drift), ("flow", self.flow)]
     }
 }
 
@@ -333,6 +338,7 @@ impl Theme {
             ("marks.halo_alpha", self.marks.halo_alpha),
             ("marks.inactive_alpha", self.marks.inactive_alpha),
             ("render.bloom", self.render.bloom),
+            ("edges.strand_alpha", self.edges.strand_alpha),
         ];
         for (k, v) in unit {
             if !(v.is_finite() && (0.0..=1.0).contains(&v)) {

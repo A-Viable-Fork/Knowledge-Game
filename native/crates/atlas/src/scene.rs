@@ -11,12 +11,15 @@ use crate::state::*;
 use atlas_core::kernel::Glyph;
 use atlas_core::state::claim_state;
 use atlas_theme::glow::{self, GlowKind};
+use atlas_theme::support::{self, Strand};
 use atlas_theme::{Shape, StarInput, marks, ornament};
 use std::collections::BTreeMap;
 use atlas_core::layout::{Face, LH, Lcg, Role};
 use atlas_core::world::ClaimKey;
 use atlas_core::zoom::{self, smoothstep};
 use bevy::asset::RenderAssetUsages;
+use bevy::camera::visibility::NoFrustumCulling;
+use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::sprite::Anchor;
@@ -124,6 +127,116 @@ pub fn make_textures(mut commands: Commands, mut images: ResMut<Assets<Image>>) 
     let glow = tex(&mut images, glow::falloff);
     let shapes = Shape::ALL.iter().map(|s| (*s, tex(&mut images, |dx, dy| s.alpha(dx, dy)))).collect();
     commands.insert_resource(Textures { glow, shapes });
+}
+
+/// The underground support layer's one mesh, rebuilt each frame it shows.
+#[derive(Component)]
+pub struct SupportMesh;
+
+/// The strands of every loaded galaxy, recomputed when a galaxy is added, with the support
+/// weights of each strand's two end stars.
+#[derive(Resource, Default)]
+pub struct SupportLayer {
+    pub galaxies: usize,
+    pub strands: Vec<Strand>,
+    pub ends: Vec<(f32, f32)>,
+}
+
+pub fn spawn_support(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<ColorMaterial>>) {
+    let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, Vec::<[f32; 3]>::new())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, Vec::<[f32; 4]>::new())
+        .with_inserted_indices(Indices::U32(Vec::new()));
+    // above the galaxy glows, beneath dust, stars and text
+    commands.spawn((
+        Mesh2d(meshes.add(mesh)),
+        MeshMaterial2d(mats.add(ColorMaterial::default())),
+        Transform::from_xyz(0.0, 0.0, -35.0),
+        Visibility::Hidden,
+        NoFrustumCulling,
+        SupportMesh,
+    ));
+}
+
+/// Draw the support layer when it is on (U, or the panel's switch): each declared rests-on link
+/// as a strand as thick as the load it carries, stopping at the edge of each star's glow, fading
+/// as text becomes readable, with the theme's slow flow along it.
+#[allow(clippy::too_many_arguments)]
+pub fn update_support(
+    keys: Res<ButtonInput<KeyCode>>,
+    atlas: Res<AtlasRes>,
+    themes: Res<Themes>,
+    cam: Res<Cam>,
+    vp: Res<Viewport>,
+    time: Res<Time>,
+    mut ui: ResMut<Ui>,
+    mut layer: ResMut<SupportLayer>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut q: Query<(&Mesh2d, &mut Visibility), With<SupportMesh>>,
+) {
+    if keys.just_pressed(KeyCode::KeyU) {
+        ui.underground = !ui.underground;
+    }
+    let Ok((handle, mut vis)) = q.single_mut() else { return };
+    if !ui.underground {
+        *vis = Visibility::Hidden;
+        return;
+    }
+    *vis = Visibility::Visible;
+    let a = &atlas.0;
+    if layer.galaxies != a.galaxies.len() {
+        let strands = support::support_layer(a);
+        layer.ends = strands.iter().map(|s| (a.support_weight(s.from) as f32, a.support_weight(s.to) as f32)).collect();
+        layer.strands = strands;
+        layer.galaxies = a.galaxies.len();
+    }
+    let k = cam.k;
+    let view = cam.view_rect(&vp);
+    let fade = support::strand_fade(k);
+    let t = time.elapsed_secs();
+    let (mut pos, mut colour, mut idx) = (Vec::new(), Vec::new(), Vec::new());
+    for (i, s) in layer.strands.iter().enumerate() {
+        if !a.shown(s.from, ui.os) || !a.shown(s.to, ui.os) {
+            continue;
+        }
+        let (x0, x1) = s.points.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |m, p| (m.0.min(p.0), m.1.max(p.0)));
+        let (y0, y1) = s.points.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |m, p| (m.0.min(p.1), m.1.max(p.1)));
+        if x1 < view.0 || x0 > view.2 || y1 < view.1 || y0 > view.3 {
+            continue;
+        }
+        let th = themes.of(s.from.galaxy);
+        let amb = th.ambient(ui.reduced_motion);
+        let flow = marks::wave(amb.flow, t / 2.5 + i as f32 * 0.7);
+        let alpha = th.edges.strand_alpha * fade * flow;
+        if alpha < 0.005 {
+            continue;
+        }
+        let c = col(th.edges.strand).to_linear();
+        let rgba = [c.red, c.green, c.blue, alpha];
+        let half = support::strand_px(s.carried) / k / 2.0;
+        let (w0, w1) = layer.ends[i];
+        let line = support::trim(&s.points, support::gap(k, w0), support::gap(k, w1));
+        for w in line.windows(2) {
+            let ((ax, ay), (bx, by)) = (w[0], w[1]);
+            let (dx, dy) = (bx - ax, by - ay);
+            let len = (dx * dx + dy * dy).sqrt();
+            if len <= 0.0 {
+                continue;
+            }
+            let (nx, ny) = (-dy / len * half, dx / len * half);
+            let base = pos.len() as u32;
+            for (x, y) in [(ax + nx, ay + ny), (ax - nx, ay - ny), (bx + nx, by + ny), (bx - nx, by - ny)] {
+                pos.push([x, -y, 0.0]);
+                colour.push(rgba);
+            }
+            idx.extend([base, base + 1, base + 2, base + 1, base + 3, base + 2]);
+        }
+    }
+    if let Some(mut m) = meshes.get_mut(&handle.0) {
+        m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+        m.insert_attribute(Mesh::ATTRIBUTE_COLOR, colour);
+        m.insert_indices(Indices::U32(idx));
+    }
 }
 
 pub fn spawn_background(mut commands: Commands, tx: Res<Textures>) {
@@ -441,19 +554,7 @@ pub fn draw_edges(atlas: Res<AtlasRes>, themes: Res<Themes>, cam: Res<Cam>, vp: 
     // readable so they never cross a paragraph being read; bridges fade too
     let intra = smoothstep(1.5, 6.0, cam.k) * (1.0 - smoothstep(10.0, 24.0, cam.k));
     let bridge_a = 0.25 * (1.0 - 0.8 * smoothstep(10.0, 24.0, cam.k));
-    let curve = |p: (f32, f32), q: (f32, f32)| -> Vec<Vec2> {
-        let (ax, ay, bx, by) = (p.0, p.1, q.0, q.1);
-        let (mx, my) = ((ax + bx) / 2.0 + (by - ay) * 0.25, (ay + by) / 2.0 - (bx - ax) * 0.25);
-        (0..=16)
-            .map(|i| {
-                let t = i as f32 / 16.0;
-                let u = 1.0 - t;
-                let x = u * u * ax + 2.0 * u * t * mx + t * t * bx;
-                let y = u * u * ay + 2.0 * u * t * my + t * t * by;
-                Vec2::new(x, -y)
-            })
-            .collect()
-    };
+    let curve = |p: (f32, f32), q: (f32, f32)| -> Vec<Vec2> { support::curve(p, q).into_iter().map(|(x, y)| Vec2::new(x, -y)).collect() };
     for (gi, per) in a.up.iter().enumerate() {
         for (ci, ups) in per.iter().enumerate() {
             let from = ClaimKey { galaxy: gi, claim: ci };
@@ -466,6 +567,10 @@ pub fn draw_edges(atlas: Res<AtlasRes>, themes: Res<Themes>, cam: Res<Cam>, vp: 
                     continue;
                 }
                 let focused = ui.focus == Some(from) || ui.focus == Some(to);
+                // with the underground layer on, it carries every link; the surface keeps the focus
+                if ui.underground && !focused {
+                    continue;
+                }
                 let bridge = from.galaxy != to.galaxy;
                 let al = if focused { 0.9 } else if bridge { bridge_a } else { 0.14 * intra };
                 if al < 0.01 {

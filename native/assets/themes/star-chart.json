@@ -38,7 +38,9 @@
   "edges": {
     "line": "#1f3a6e",
     "weak": "#8a5a00",
-    "focused": "#a1144f"
+    "focused": "#a1144f",
+    "strand": "#1f3a6e",
+    "strand_alpha": 0.28
   },
   "panel": {
     "fill": [236, 229, 210, 245],
@@ -49,8 +51,8 @@
     "on_accent": "#fbf6ea"
   },
   "motion": {
-    "full": { "twinkle": 0.0, "pulse": 0.35, "parallax": 0.0, "zoom_parallax": 0.0, "drift": 0.0 },
-    "reduced": { "twinkle": 0.0, "pulse": 0.0, "parallax": 0.0, "zoom_parallax": 0.0, "drift": 0.0 }
+    "full": { "twinkle": 0.0, "pulse": 0.35, "parallax": 0.0, "zoom_parallax": 0.0, "drift": 0.0, "flow": 0.0 },
+    "reduced": { "twinkle": 0.0, "pulse": 0.0, "parallax": 0.0, "zoom_parallax": 0.0, "drift": 0.0, "flow": 0.0 }
   },
   "render": { "tonemapping": "none", "bloom": 0.0 }
 }

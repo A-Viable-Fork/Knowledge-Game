@@ -27,6 +27,7 @@ pub mod ornament;
 pub mod registry;
 pub mod resolve;
 pub mod shapes;
+pub mod support;
 pub mod tokens;
 
 pub use ornament::OrnamentFn;

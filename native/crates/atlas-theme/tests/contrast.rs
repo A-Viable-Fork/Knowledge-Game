@@ -4,7 +4,7 @@ mod common;
 use atlas_core::state::claim_state;
 use atlas_core::world::{Atlas, ClaimKey};
 use atlas_theme::conformance::{self, Finding, Galaxy};
-use atlas_theme::{Registry, StarInput, Theme, ornament};
+use atlas_theme::{Registry, StarInput, Theme, ornament, support};
 use common::*;
 use std::path::Path;
 
@@ -21,13 +21,15 @@ fn fixture(name: &str) -> String {
     std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name)).unwrap()
 }
 
+/// Findings with the support layer switched on, the harder case: its strands lie under text.
 fn findings(t: &Theme, a: &Atlas) -> (Vec<Finding>, Vec<Finding>) {
+    let layer = support::support_layer(a);
     let (mut text, mut marks) = (Vec::new(), Vec::new());
     for (gi, g) in a.galaxies.iter().enumerate() {
         let inputs: Vec<StarInput> = g.kernel.claims.iter().map(|c| StarInput { state: claim_state(c), held: c.held }).collect();
         let orn = ornament::by_name(&t.ornament).unwrap()(&g.layout, &g.kernel.document.id);
         let weights: Vec<f32> = (0..g.kernel.claims.len()).map(|c| a.support_weight(ClaimKey { galaxy: gi, claim: c }) as f32).collect();
-        let gx = Galaxy { name: &g.kernel.document.id, layout: &g.layout, inputs: &inputs, weights: &weights, ornament: orn };
+        let gx = Galaxy { name: &g.kernel.document.id, layout: &g.layout, inputs: &inputs, weights: &weights, ornament: orn, strands: conformance::local_strands(a, gi, &layer) };
         text.extend(conformance::check_text(t, &gx));
         marks.extend(conformance::check_marks(t, &gx));
     }
@@ -173,7 +175,7 @@ fn measure() {
             let inputs: Vec<StarInput> = g.kernel.claims.iter().map(|c| StarInput { state: claim_state(c), held: c.held }).collect();
             let orn = ornament::by_name(&t.ornament).unwrap()(&g.layout, &g.kernel.document.id);
             let weights: Vec<f32> = (0..g.kernel.claims.len()).map(|c| a.support_weight(ClaimKey { galaxy: gi, claim: c }) as f32).collect();
-        let gx = Galaxy { name: &g.kernel.document.id, layout: &g.layout, inputs: &inputs, weights: &weights, ornament: orn };
+        let gx = Galaxy { name: &g.kernel.document.id, layout: &g.layout, inputs: &inputs, weights: &weights, ornament: orn, strands: Vec::new() };
             for r in &g.layout.runs {
                 if let Some((c, k, l)) = conformance::run_contrast(t, &gx, r, false) {
                     let key = format!("{:?}", r.role).split('(').next().unwrap().to_string();
@@ -202,7 +204,7 @@ fn model_at_points() {
     let inputs: Vec<StarInput> = g.kernel.claims.iter().map(|c| StarInput { state: claim_state(c), held: c.held }).collect();
     let weights: Vec<f32> = (0..g.kernel.claims.len()).map(|c| a.support_weight(ClaimKey { galaxy: 0, claim: c }) as f32).collect();
     let orn = ornament::by_name(&t.ornament).unwrap()(&g.layout, &g.kernel.document.id);
-    let gx = Galaxy { name: "INV9", layout: &g.layout, inputs: &inputs, weights: &weights, ornament: orn };
+    let gx = Galaxy { name: "INV9", layout: &g.layout, inputs: &inputs, weights: &weights, ornament: orn, strands: Vec::new() };
     let k = 0.49;
     for (sx, sy) in [(800.0, 430.0), (800.0, 470.0), (760.0, 470.0), (840.0, 470.0), (800.0, 500.0), (700.0, 470.0), (900.0, 430.0), (1200.0, 450.0)] {
         let (x, y) = ((sx - 800.0) / k, (sy - 450.0) / k);

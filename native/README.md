@@ -21,7 +21,8 @@ configuration: the Vulkan loader finds the driver through `/run/opengl-driver`. 
 and runs here against nixpkgs' own lavapipe; it is untried on NixOS itself.
 
 Other runs: `nix run ./native` (the bundled invented fixture), `--os` (OS mode), `--claim R-NOOUTSIDE`
-(arrive at a claim with its card open), `--reduced-motion`, `--theme NAME` (start in another installed theme; `T` or the Theme
+(arrive at a claim with its card open), `--reduced-motion`, `--support` (start with the support layer on; `U` or the Support lines
+button switches it), `--theme NAME` (start in another installed theme; `T` or the Theme
 button under the level ladder steps through them), `--theme-settings FILE` (your theme
 choices, below). `nix develop ./native` gives a shell
 where `cargo run --release -p atlas -- --kernels DIR` works. `atlas --help` lists every flag.
@@ -57,7 +58,7 @@ window adds a galaxy.
   decoration computed from a finished layout (the galaxy theme's arm dust), `tokens.rs` a theme's
   colours, star shapes, motion and tonemapping as data, `shapes.rs` the star shapes, `glow.rs` and
   `marks.rs` the sizes and strengths of the glows and stars the app draws, `conformance.rs` the
-  contrast check, `registry.rs` the installed themes, `resolve.rs` the per-galaxy choice. Placement is the core's and the same in
+  contrast check, `support.rs` the underground support layer, `registry.rs` the installed themes, `resolve.rs` the per-galaxy choice. Placement is the core's and the same in
   every theme; a theme sees a claim only as a state and a held flag.
 - `assets/themes/galaxy.json`: the galaxy theme, the app's colours moved out of it (then softened
   in P2 to pass the contrast check),
@@ -148,6 +149,17 @@ star core beside a neighbour's halo at 2.7:1. It is kept in `tests/contrast-base
 can only shrink: a new shortfall, one that gets worse, or one that is fixed but still listed fails the
 test. The check does not model support lines, star cores or the tonemapper; for the galaxy theme,
 drawn through one, its numbers are an estimate (see the head of `conformance.rs`).
+
+## The support layer
+
+Switched on, every rests-on link the loaded kernels declare is drawn beneath the stars as a strand,
+bridges between galaxies included, at every zoom, in any theme. A strand is as thick as the load
+it carries (the claim that rests and everything resting on it: one pixel for one claim, growing
+with the log of the load, up to 4.5), stops at the edge of each star's glow, and fades to 15% as
+text becomes readable so the web stays faint under paragraphs. With it on, the surface draws only
+the focused claim's links. `tests/support.rs` checks that the layer moves no star, that two builds
+give the same strands bit for bit, that it draws exactly the declared links, that thickness follows
+the load, and that its flow is still under reduced motion; the contrast check runs with it on.
 
 ## Themes
 
