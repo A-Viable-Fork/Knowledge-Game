@@ -14,9 +14,11 @@
 // text is the average over a square one em wide, as the eye reads a letter against its
 // surround. Text is judged only at zooms where it is fully faded in (its level, and the thesis's
 // own fade), since a fading level is a transition, not reading.
-// With the support layer on, its strands sit between the glows and the dust. Not modelled: the
-// surface support lines (one pixel wide, faded out before text is readable) and star cores (layout
-// keeps text beside them).
+// With the support layer on, its strands sit between the glows and the dust. A theme with a land
+// section lays the ground under all of these: at a point on land, the land fill with its province's
+// tint over it, and the sea elsewhere; without one the ground is the sky, as before. Not modelled: the
+// surface support lines (one pixel wide, faded out before text is readable), star cores (layout
+// keeps text beside them) and the coast line.
 // Large text, at 3:1, is levels 0 and 1 (title, thesis, part titles); the rest needs 4.5:1. Text
 // of a claim filtered out by a lens is drawn faint on purpose and is not checked.
 // Not modelled either: the camera's tonemapper. With render.tonemapping none, which a light sky
@@ -27,9 +29,10 @@
 // been measured, so for a tonemapped theme T3 is an estimate, not a bound.
 
 use crate::glow::{self, DUST_PX, GlowKind};
+use crate::islands::{self, Islands};
 use crate::marks;
 use crate::support::{self, Strand};
-use crate::tokens::{Colour, StarInput, Theme};
+use crate::tokens::{Colour, Land, StarInput, Theme};
 use atlas_core::layout::{GalaxyLayout, Role, Run};
 use atlas_core::world::Atlas;
 use atlas_core::zoom::{self, K_MAX, K_MIN};
@@ -89,6 +92,7 @@ pub struct Finding {
 /// A galaxy as the checks see it: its layout, what the theme is told about each claim and the
 /// claim's support weight (both indexed by claim), and its ornament points.
 pub struct Galaxy<'a> {
+    /// the document id: findings name it, and an islands theme seeds the galaxy's islands from it
     pub name: &'a str,
     pub layout: &'a GalaxyLayout,
     pub inputs: &'a [StarInput],
@@ -152,10 +156,46 @@ impl Grid {
     }
 }
 
+/// The ground an islands theme lays under every other layer: its land section, the galaxy's
+/// islands, and the palette index of each province.
+struct Ground<'a> {
+    land: &'a Land,
+    islands: Islands,
+    tints: Vec<usize>,
+}
+
+/// The ground of galaxy `g` in theme `t`, when the theme has a land section.
+fn ground<'a>(t: &'a Theme, g: &Galaxy) -> Option<Ground<'a>> {
+    let land = t.land.as_ref()?;
+    let islands = islands::islands(g.layout, g.name);
+    let tints = islands::province_colours(&islands, land.provinces.len());
+    Some(Ground { land, islands, tints })
+}
+
+impl Ground<'_> {
+    /// The ground's linear colour at (x, y) and what it is: the land fill under its province's tint
+    /// on land, the sea elsewhere.
+    fn at(&self, x: f32, y: f32) -> ([f32; 3], &'static str) {
+        if !self.islands.land_contains(x, y) {
+            return (lin(self.land.sea), "the sea");
+        }
+        let fill = lin(self.land.fill);
+        let tints = &self.land.provinces;
+        for (pi, p) in self.islands.provinces.iter().enumerate() {
+            if self.islands.province_contains(p.part, x, y) {
+                if let Some(&tint) = tints.get(self.tints[pi] % tints.len().max(1)) {
+                    return (over(fill, lin(tint), self.land.tint_alpha), "the land");
+                }
+            }
+        }
+        (fill, "the land")
+    }
+}
+
 /// The modelled sky at a galaxy-local point, averaged over an em-sized square: what text there is
 /// measured against. Public so a render can be checked against the model.
 pub fn sky(t: &Theme, g: &Galaxy, x: f32, y: f32, k: f32, em: f32) -> [f32; 3] {
-    sky_at(t, g, &Grid::new(&g.ornament, 4.0), x, y, k, em, None, None).0
+    sky_at(t, g, &Grid::new(&g.ornament, 4.0), ground(t, g).as_ref(), x, y, k, em, None, None).0
 }
 
 /// How opaque a run's level and role make it at zoom `k`, as the app fades it.
@@ -179,12 +219,12 @@ fn reading_zooms(run: &Run, n: usize) -> Vec<f32> {
 /// The sky under an em-sized square centred on (x, y), averaged over a 3 by 3 grid of points in it,
 /// and the layer that brightens or darkens its centre most.
 #[allow(clippy::too_many_arguments)]
-fn sky_at(t: &Theme, g: &Galaxy, dust: &Grid, x: f32, y: f32, k: f32, em: f32, focus: Option<usize>, skip_halo: Option<usize>) -> ([f32; 3], &'static str) {
+fn sky_at(t: &Theme, g: &Galaxy, dust: &Grid, ground: Option<&Ground>, x: f32, y: f32, k: f32, em: f32, focus: Option<usize>, skip_halo: Option<usize>) -> ([f32; 3], &'static str) {
     let mut sum = [0.0f32; 3];
     let mut layer = "the sky";
     for (i, dx) in [-1.0f32, 0.0, 1.0].iter().enumerate() {
         for (j, dy) in [-1.0f32, 0.0, 1.0].iter().enumerate() {
-            let (c, l) = sky_point(t, g, dust, x + dx * em / 3.0, y + dy * em / 3.0, k, em, focus, skip_halo);
+            let (c, l) = sky_point(t, g, dust, ground, x + dx * em / 3.0, y + dy * em / 3.0, k, em, focus, skip_halo);
             if i == 1 && j == 1 {
                 layer = l;
             }
@@ -197,9 +237,12 @@ fn sky_at(t: &Theme, g: &Galaxy, dust: &Grid, x: f32, y: f32, k: f32, em: f32, f
 }
 
 #[allow(clippy::too_many_arguments)]
-fn sky_point(t: &Theme, g: &Galaxy, dust: &Grid, x: f32, y: f32, k: f32, em: f32, focus: Option<usize>, skip_halo: Option<usize>) -> ([f32; 3], &'static str) {
-    let mut c = lin(t.sky.background);
-    let mut top = (0.0f32, "the sky");
+fn sky_point(t: &Theme, g: &Galaxy, dust: &Grid, ground: Option<&Ground>, x: f32, y: f32, k: f32, em: f32, focus: Option<usize>, skip_halo: Option<usize>) -> ([f32; 3], &'static str) {
+    let (mut c, base) = match ground {
+        Some(gr) => gr.at(x, y),
+        None => (lin(t.sky.background), "the sky"),
+    };
+    let mut top = (0.0f32, base);
     let mut note = |name: &'static str, before: [f32; 3], after: [f32; 3]| {
         let d = (luminance(after) - luminance(before)).abs();
         if d > top.0 {
@@ -306,10 +349,10 @@ fn run_paint(t: &Theme, g: &Galaxy, run: &Run, focus: bool) -> (Colour, f32) {
 
 /// The lowest contrast one run reaches while readable, and the zoom where it does.
 pub fn run_contrast(t: &Theme, g: &Galaxy, run: &Run, focus: bool) -> Option<(f32, f32, &'static str)> {
-    run_contrast_with(t, g, &Grid::new(&g.ornament, 4.0), run, focus)
+    run_contrast_with(t, g, &Grid::new(&g.ornament, 4.0), ground(t, g).as_ref(), run, focus)
 }
 
-fn run_contrast_with(t: &Theme, g: &Galaxy, dust: &Grid, run: &Run, focus: bool) -> Option<(f32, f32, &'static str)> {
+fn run_contrast_with(t: &Theme, g: &Galaxy, dust: &Grid, ground: Option<&Ground>, run: &Run, focus: bool) -> Option<(f32, f32, &'static str)> {
     let (paint, alpha) = run_paint(t, g, run, focus);
     let focus_claim = match run.role {
         Role::Claim(ci) | Role::Meta(ci) if focus => Some(ci),
@@ -323,7 +366,7 @@ fn run_contrast_with(t: &Theme, g: &Galaxy, dust: &Grid, run: &Run, focus: bool)
             let x = run.x + run.w * i as f32 / n as f32;
             for fy in [0.45, 0.95] {
                 let y = run.y + em * fy;
-                let (bg, layer) = sky_at(t, g, dust, x, y, k, em, focus_claim, None);
+                let (bg, layer) = sky_at(t, g, dust, ground, x, y, k, em, focus_claim, None);
                 let ink = over(bg, lin(paint), alpha);
                 let r = contrast(ink, bg);
                 if worst.is_none_or(|w| r < w.0) {
@@ -339,12 +382,13 @@ fn run_contrast_with(t: &Theme, g: &Galaxy, dust: &Grid, run: &Run, focus: bool)
 /// ornament under it. Claim text is checked in its state colour and again as the focused claim.
 pub fn check_text(t: &Theme, g: &Galaxy) -> Vec<Finding> {
     let dust = Grid::new(&g.ornament, 4.0);
+    let ground = ground(t, g);
     let mut out = Vec::new();
     for (ri, run) in g.layout.runs.iter().enumerate() {
         let need = if run.level <= 1 { LARGE_TEXT } else { TEXT };
         let variants: &[bool] = if matches!(run.role, Role::Claim(_)) { &[false, true] } else { &[false] };
         for &focus in variants {
-            if let Some((r, k, layer)) = run_contrast_with(t, g, &dust, run, focus)
+            if let Some((r, k, layer)) = run_contrast_with(t, g, &dust, ground.as_ref(), run, focus)
                 && r < need
             {
                 out.push(Finding {
@@ -370,6 +414,7 @@ pub fn check_text(t: &Theme, g: &Galaxy) -> Vec<Finding> {
 /// twinkle, from the zoom where a part's text is readable inward. The star's own halo is left out.
 pub fn check_marks(t: &Theme, g: &Galaxy) -> Vec<Finding> {
     let dust = Grid::new(&g.ornament, 4.0);
+    let ground = ground(t, g);
     let mut out = Vec::new();
     // from the zoom where a part's own text (level 2) is readable, when its stars are what you look
     // at; from further out a galaxy's stars merge into one light, by design
@@ -381,7 +426,7 @@ pub fn check_marks(t: &Theme, g: &Galaxy) -> Vec<Finding> {
         let mut worst = (f32::INFINITY, 0.0, "", "");
         for &k in &ks {
             // the surround is judged over a square of reading size, 14 px, around the star
-            let (bg, layer) = sky_at(t, g, &dust, s.x, s.y, k, zoom::READABLE / k, None, Some(si));
+            let (bg, layer) = sky_at(t, g, &dust, ground.as_ref(), s.x, s.y, k, zoom::READABLE / k, None, Some(si));
             let r = marks::star_r(k, g.weights[s.claim], false);
             let core = marks::core(t, i, r, tw_min, true);
             let c = contrast(over(bg, core.rgb, core.alpha), bg);
