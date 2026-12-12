@@ -130,6 +130,31 @@ try {
   ok(r.code === 1 && r.out.result.unresolved.length === 1 && r.out.result.unresolved[0].ref === "inv:X2", "paper check: moving the pin past a removed claim shows exactly that reference unresolved");
   r = cli(["paper", "check", "--actor", "author", "--clones", "other=/nonexistent"]);
   ok(r.code === 1 && r.out.result.skipped.length === 3, "paper check: a reference it cannot read is reported unchecked and fails, never passed");
+  // ---- the scaffold: sections and the order of claims in them ----
+  const parts = () => parse(readFileSync(join(paper, "paper.yaml"), "utf8")).document.parts;
+  const n0 = parts().length;
+  r = cli(["section", "add", "--actor", "author", "--id", "s-b", "--title", "Second"]);
+  r = cli(["section", "add", "--actor", "author", "--id", "s-a", "--title", "First", "--to", "0"]);
+  ok(r.code === 0 && parts()[0].part_id === "s-a" && parts().length === n0 + 2, "section add: places a section where --to says, appending otherwise");
+  for (const c of ["inv:X1", "inv:X2"]) cli(["claim", "select", "--actor", "author", "--section", "s-a", "--claim", c]);
+  r = cli(["claim", "select", "--actor", "author", "--section", "s-a", "--claim", "inv:X1"]);
+  ok(r.code === 1 && /already in section/.test(r.out.error), "claim select: a claim appears once per section");
+  r = cli(["claim", "select", "--actor", "author", "--section", "s-a", "--claim", "ghost:X1"]);
+  ok(r.code === 1 && /no kernel named ghost/.test(r.out.error), "claim select: a reference names a kernel in the paper");
+  r = cli(["claim", "order", "--actor", "author", "--section", "s-a", "--claim", "inv:X2", "--to", "0"]);
+  ok(r.code === 0 && parts()[0].units.map((u) => u.claim).join() === "inv:X2,inv:X1", "claim order: moves a claim within its section");
+  r = cli(["claim", "order", "--actor", "author", "--section", "s-a", "--claim", "inv:X1", "--to", "end", "--into", "s-b"]);
+  ok(r.code === 0 && parts()[0].units.length === 1 && parts().find((p) => p.part_id === "s-b").units[0].claim === "inv:X1", "claim order: moves a claim into another section with --into");
+  r = cli(["claim", "order", "--actor", "author", "--section", "s-a", "--claim", "inv:X2", "--to", "5"]);
+  ok(r.code === 1 && /--to must be an index/.test(r.out.error), "claim order: an out-of-range position is refused, never clamped");
+  r = cli(["claim", "role", "--actor", "author", "--section", "s-a", "--claim", "inv:X2", "--role", "premise"]);
+  ok(r.code === 0 && parts()[0].units[0].role === "premise", "claim role: sets a role");
+  r = cli(["claim", "role", "--actor", "author", "--section", "s-a", "--claim", "inv:X2", "--role", "none"]);
+  ok(r.code === 0 && !("role" in parts()[0].units[0]), "claim role: none clears it");
+  r = cli(["section", "move", "--actor", "author", "--id", "s-a", "--to", "end"]);
+  ok(r.code === 0 && parts()[parts().length - 1].part_id === "s-a", "section move: moves a section");
+  r = cli(["claim", "order", "--actor", "model", "--section", "s-a", "--claim", "inv:X2", "--to", "0"]);
+  ok(r.code === 1 && /denied/.test(r.out.error), "claim order: a model is denied ordering under an empty table");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

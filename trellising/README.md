@@ -11,6 +11,9 @@ node trellising/cli.mjs commands
 node trellising/cli.mjs paper init --paper ./my-paper --actor author --id my-paper --title "An invented paper"
 node trellising/cli.mjs kernel add --paper ./my-paper --actor author --name race --repo A-Viable-Fork/The_Race --pin <40-character commit> --clone ../The_Race
 node trellising/cli.mjs pack make --paper ./my-paper --actor author --id race-trap --members race,trap
+node trellising/cli.mjs section add --paper ./my-paper --actor author --id why --title "Why there is a race"
+node trellising/cli.mjs claim select --paper ./my-paper --actor author --section why --claim race:QN6 --role premise
+node trellising/cli.mjs claim order --paper ./my-paper --actor author --section why --claim race:QN6 --to 0
 node trellising/cli.mjs paper check --paper ./my-paper --actor author --clones race=../The_Race,trap=../A_Thermodynamic_Trap
 echo '{"id":"race-only","members":["race"]}' | node trellising/cli.mjs pack make --paper ./my-paper --actor model --actor-id agent-1 --reason "scoping part 1" --stdin
 ```

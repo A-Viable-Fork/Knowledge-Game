@@ -119,3 +119,72 @@ export function validate(p) {
   if (typeof p.ledger !== "string") err("ledger must be a path");
   return errs;
 }
+
+// ---- the scaffold: sections (the document's parts) and the claims placed in them ----
+
+const PART = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const ROLE = /^[a-z][a-z-]{0,31}$/;
+const REF = /^([a-z][a-z0-9-]{0,31}):(.+)$/;
+
+// a position: an index from 0, or "end"; out-of-range indices are refused, never clamped
+function position(to, length, what) {
+  if (to === undefined || to === "end") return length;
+  const n = typeof to === "number" ? to : /^[0-9]+$/.test(String(to)) ? Number(to) : NaN;
+  need(Number.isInteger(n) && n >= 0 && n <= length, `${what} must be an index from 0 to ${length}, or end`);
+  return n;
+}
+function partIndex(paper, id) {
+  const i = paper.document.parts.findIndex((p) => p.part_id === id);
+  need(i >= 0, `no section ${id}; add it with section add`);
+  return i;
+}
+
+export function addSection(paper, { id, title, to }) {
+  need(typeof id === "string" && PART.test(id), `section id must match ${PART}`);
+  need(typeof title === "string" && title.trim() !== "", "title is required");
+  need(!paper.document.parts.some((p) => p.part_id === id), `a section ${id} already exists`);
+  const next = clone(paper);
+  next.document.parts.splice(position(to, next.document.parts.length, "--to"), 0, { part_id: id, title, units: [] });
+  return next;
+}
+
+export function moveSection(paper, { id, to }) {
+  const next = clone(paper);
+  const [part] = next.document.parts.splice(partIndex(next, id), 1);
+  next.document.parts.splice(position(to, next.document.parts.length, "--to"), 0, part);
+  return next;
+}
+
+export function selectClaim(paper, { section, claim, role, to }) {
+  const m = typeof claim === "string" && claim.match(REF);
+  need(m, "claim must be a reference kernel:id, as race:QN6");
+  need(paper.kernels.some((k) => k.name === m[1]), `no kernel named ${m[1]} in this paper`);
+  need(role === undefined || ROLE.test(role), `role must match ${ROLE}`);
+  const next = clone(paper);
+  const part = next.document.parts[partIndex(next, section)];
+  need(!part.units.some((u) => u.claim === claim), `${claim} is already in section ${section}`);
+  part.units.splice(position(to, part.units.length, "--to"), 0, role ? { claim, role } : { claim });
+  next.excluded = next.excluded.filter((x) => x.claim !== claim); // selecting a claim takes it out of the exclusion list
+  return next;
+}
+
+export function orderClaim(paper, { section, claim, to, into }) {
+  const next = clone(paper);
+  const from = next.document.parts[partIndex(next, section)];
+  const i = from.units.findIndex((u) => u.claim === claim);
+  need(i >= 0, `${claim} is not in section ${section}`);
+  const target = into === undefined ? from : next.document.parts[partIndex(next, into)];
+  need(target === from || !target.units.some((u) => u.claim === claim), `${claim} is already in section ${into}`);
+  const [unit] = from.units.splice(i, 1);
+  target.units.splice(position(to, target.units.length, "--to"), 0, unit);
+  return next;
+}
+
+export function setRole(paper, { section, claim, role }) {
+  need(role === "none" || ROLE.test(role || ""), `role must match ${ROLE}, or none to clear it`);
+  const next = clone(paper);
+  const unit = next.document.parts[partIndex(next, section)].units.find((u) => u.claim === claim);
+  need(unit, `${claim} is not in section ${section}`);
+  if (role === "none") delete unit.role; else unit.role = role;
+  return next;
+}

@@ -15,7 +15,7 @@ import { join, resolve } from "node:path";
 import { emit, parse } from "./lib/yaml-subset.mjs";
 import { decide, tableHash } from "./lib/permissions.mjs";
 import { resolveRefs } from "./lib/kernel-read.mjs";
-import { newPaper, addKernel, makePack, validate, JOINS, SHAPES } from "./lib/paper.mjs";
+import { newPaper, addKernel, makePack, validate, JOINS, SHAPES, addSection, moveSection, selectClaim, orderClaim, setRole } from "./lib/paper.mjs";
 
 const PAPER_FILE = "paper.yaml";
 const LOG_FILE = "trellising.log.ndjson";
@@ -42,6 +42,31 @@ export const COMMANDS = {
       clone: "optional local clone; when given, the pin and entry are checked with git",
     },
     required: ["name", "repo", "pin"],
+  },
+  "section.add": {
+    about: "add a section (a part of the document); appended unless --to says where",
+    args: { id: "section id", title: "section title", to: "position from 0, or end" },
+    required: ["id", "title"],
+  },
+  "section.move": {
+    about: "move a section to a new position",
+    args: { id: "section id", to: "position from 0, or end" },
+    required: ["id", "to"],
+  },
+  "claim.select": {
+    about: "place a claim in a section by reference; the claim text stays in its kernel",
+    args: { section: "section id", claim: "reference kernel:id, as race:QN6", role: "optional role, open vocabulary", to: "position from 0, or end" },
+    required: ["section", "claim"],
+  },
+  "claim.order": {
+    about: "move a claim within its section, or into another with --into",
+    args: { section: "the section it is in", claim: "reference kernel:id", to: "position from 0, or end", into: "optional target section" },
+    required: ["section", "claim", "to"],
+  },
+  "claim.role": {
+    about: "set or clear (none) a claim's role in a section",
+    args: { section: "section id", claim: "reference kernel:id", role: "role, or none" },
+    required: ["section", "claim", "role"],
   },
   "pack.make": {
     about: "group kernels already in the paper into a named pack; federation unless --join says otherwise",
@@ -138,6 +163,12 @@ function run(command, a, dir, paper) {
     writePaper(dir, next);
     if (a.out !== undefined) writeFileSync(resolve(a.out), emit({ kernel_pack: { ...pack, kernels } }));
     return { pack, kernels, ...(a.out !== undefined ? { written_to: resolve(a.out) } : {}) };
+  }
+  const scaffold = { "section.add": addSection, "section.move": moveSection, "claim.select": selectClaim, "claim.order": orderClaim, "claim.role": setRole };
+  if (scaffold[command]) {
+    const next = scaffold[command](paper, a);
+    writePaper(dir, next);
+    return { parts: next.document.parts.map((p) => ({ part_id: p.part_id, title: p.title, units: p.units })) };
   }
   throw new Usage(`unknown command ${command}`);
 }
