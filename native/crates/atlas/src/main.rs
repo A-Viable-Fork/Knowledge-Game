@@ -106,7 +106,7 @@ fn main() {
                 input::open(&mut ui, key);
                 ui.arrived = true;
                 let pi = atlas.part_of(key).unwrap_or(0);
-                cam = view_for(&atlas, key.galaxy, pi, 3, &vp, true);
+                cam = atlas_core::camera::view_for_claim(&atlas, key, 3, &vp, true).map(Cam).unwrap_or_else(|| view_for(&atlas, key.galaxy, pi, 3, &vp, true));
                 if let (Some(z), Some((x, y))) = (args.zoom, atlas.star_pos(key)) {
                     cam = Cam::new(x + atlas_core::layout::SZ[4] * 12.0, y, z);
                 }

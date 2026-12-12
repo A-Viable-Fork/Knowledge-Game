@@ -270,10 +270,23 @@ pub fn panels(
         let a = &atlas.0;
         let c = a.claim(key);
         let g = &a.galaxies[key.galaxy];
-        egui::Area::new(egui::Id::new("card")).anchor(egui::Align2::RIGHT_TOP, [-16.0, 170.0]).show(&ctx, |ui| {
+        // a column on the right of a wide window, a sheet along the bottom of a narrow one; the
+        // camera keeps the focused claim out of this rect (`atlas_core::camera::view_for_claim`)
+        let cr = atlas_core::camera::card_rect(&vp);
+        let wide = atlas_core::camera::is_wide(&vp);
+        let area = if wide {
+            egui::Area::new(egui::Id::new("card")).anchor(egui::Align2::RIGHT_TOP, [-16.0, atlas_core::camera::CARD_TOP])
+        } else {
+            egui::Area::new(egui::Id::new("card")).fixed_pos(egui::pos2(cr.x0, cr.y0)).constrain(false)
+        };
+        let (width, max_h) = if wide { (CARD_W - 26.0, (vp.h - atlas_core::camera::CARD_TOP - 50.0).max(120.0)) } else { (cr.w() - 26.0, cr.h() - 26.0) };
+        area.show(&ctx, |ui| {
             frame(pal).show(ui, |ui| {
-                ui.set_width(CARD_W - 26.0);
-                egui::ScrollArea::vertical().max_height((vp.h - 220.0).max(120.0)).show(ui, |ui| {
+                ui.set_width(width);
+                if !wide {
+                    ui.set_min_height(max_h);
+                }
+                egui::ScrollArea::vertical().max_height(max_h).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         if u.arrived {
                             ui.label(egui::RichText::new("Arrived from a link").size(12.0).color(c32(pal.muted)));
@@ -360,7 +373,8 @@ pub fn panels(
     }
 
     // hint and load report
-    egui::Area::new(egui::Id::new("report")).anchor(egui::Align2::LEFT_BOTTOM, [16.0, -32.0]).constrain(false).show(&ctx, |ui| {
+    let sheet = if u.card_open && u.focus.is_some() && !atlas_core::camera::is_wide(&vp) { atlas_core::camera::sheet_h(&vp) } else { 0.0 };
+    egui::Area::new(egui::Id::new("report")).anchor(egui::Align2::LEFT_BOTTOM, [16.0, -32.0 - sheet]).constrain(false).show(&ctx, |ui| {
         // a fixed width: wrapped lines under a free width make the area's size, and so its anchored
         // position, alternate between frames
         ui.set_width(560.0);
@@ -400,7 +414,7 @@ pub fn panels(
             });
         }
     });
-    egui::Area::new(egui::Id::new("hint")).anchor(egui::Align2::LEFT_BOTTOM, [16.0, -10.0]).show(&ctx, |ui| {
+    egui::Area::new(egui::Id::new("hint")).anchor(egui::Align2::LEFT_BOTTOM, [16.0, -10.0 - sheet]).show(&ctx, |ui| {
         ui.label(egui::RichText::new("Scroll or pinch to zoom \u{b7} drag to pan \u{b7} click a claim for its card \u{b7} drop a kernel file to add a galaxy").size(12.0).color(c32(pal.muted)));
     });
 

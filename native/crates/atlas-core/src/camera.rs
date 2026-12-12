@@ -19,8 +19,8 @@ pub const CARD_W: f32 = 380.0;
 pub const LEFT_W: f32 = 320.0;
 /// Windows at most this wide are narrow: the card becomes a sheet along the bottom.
 pub const WIDE: f32 = 900.0;
-/// Top of the card on a wide window, below the level ladder.
-pub const CARD_TOP: f32 = 170.0;
+/// Top of the card on a wide window, below the level ladder and its theme and support buttons.
+pub const CARD_TOP: f32 = 236.0;
 /// Space kept between a panel and the window edge.
 pub const MARGIN: f32 = 16.0;
 

@@ -66,10 +66,9 @@ pub fn open(ui: &mut Ui, key: ClaimKey) {
     ui.card_open = true;
 }
 
-/// Fly so that a claim's part is read at `level`, with room for the card.
+/// Fly so that a claim is read at `level`, inside the free area and clear of the card.
 pub fn go_to_claim(atlas: &AtlasRes, ui: &Ui, vp: &Viewport, key: ClaimKey, level: usize) -> Option<Cam> {
-    let pi = atlas.0.part_of(key)?;
-    Some(view_for(&atlas.0, key.galaxy, pi, level, vp, ui.card_open))
+    atlas_core::camera::view_for_claim(&atlas.0, key, level, vp, ui.card_open).map(Cam)
 }
 
 /// Topmost clickable claim under a screen point.
@@ -214,6 +213,14 @@ pub fn camera_input(
 fn click(c: Vec2, atlas: &AtlasRes, cam: &mut Cam, vp: &Viewport, ui: &mut Ui, flight: &mut Flight, time: &Time) {
     if let Some(key) = pick(atlas, cam, vp, ui, c) {
         open(ui, key);
+        // the card must not land on the claim just picked: move only when it would
+        let level = zoom::depth(cam.k).max(3);
+        let covered = atlas_core::camera::claim_rect(&atlas.0, key, level, cam, vp).is_some_and(|r| r.intersects(&atlas_core::camera::card_rect(vp)));
+        if covered {
+            if let Some(to) = go_to_claim(atlas, ui, vp, key, level) {
+                fly(flight, cam, ui, time, to, 0.6);
+            }
+        }
         return;
     }
     let a = &atlas.0;
