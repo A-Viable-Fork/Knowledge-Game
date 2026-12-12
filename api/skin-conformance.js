@@ -73,14 +73,18 @@ export function checkSkinConformance(skin) {
 
     const inkContrast = contrastRatio(tokens.ink, tokens["card-bg"]);
     push(`${variantName}: ink vs card-bg >= 4.5:1`, inkContrast !== null && inkContrast >= 4.5, inkContrast && inkContrast.toFixed(2));
+    // ink-muted carries body-size text (metadata, captions), so it meets WCAG 2.2 SC 1.4.3's 4.5:1
+    // for normal text, not the 3:1 large-text floor; no rounding, so 4.499 fails.
     const inkMutedContrast = contrastRatio(tokens["ink-muted"], tokens["card-bg"]);
-    push(`${variantName}: ink-muted vs card-bg >= 3.0:1`, inkMutedContrast !== null && inkMutedContrast >= 3.0, inkMutedContrast && inkMutedContrast.toFixed(2));
+    push(`${variantName}: ink-muted vs card-bg >= 4.5:1`, inkMutedContrast !== null && inkMutedContrast >= 4.5, inkMutedContrast && inkMutedContrast.toFixed(2));
     for (const role of GRADE_ROLES) {
       const c = contrastRatio(tokens[role], tokens["card-bg"]);
       push(`${variantName}: "${role}" vs card-bg >= 1.3:1`, c !== null && c >= 1.3, c && c.toFixed(2));
     }
+    // on-accent is button label text on a focus-coloured fill (app/style.css's submit buttons), so it
+    // meets the same 4.5:1 normal-text floor.
     const onAccentContrast = contrastRatio(tokens["on-accent"], tokens.focus);
-    push(`${variantName}: on-accent vs focus >= 2.0:1`, onAccentContrast !== null && onAccentContrast >= 2.0, onAccentContrast && onAccentContrast.toFixed(2));
+    push(`${variantName}: on-accent vs focus >= 4.5:1`, onAccentContrast !== null && onAccentContrast >= 4.5, onAccentContrast && onAccentContrast.toFixed(2));
   }
 
   return { pass: checks.every((c) => c.pass), checks };
