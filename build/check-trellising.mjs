@@ -3,7 +3,8 @@
 //   the agreement between trellising/lib/paper.mjs and trellising/schema/paper.schema.json.
 // Contract: `node build/check-trellising.mjs` exits non-zero naming each failed property.
 // Invariant: runs offline in a fresh temporary directory it removes afterwards; reads no file of a
-//   real paper and calls git only for the local pin check against this repository itself.
+//   real paper and calls git only for the local pin check against this repository itself and the
+//   invented kernels it makes. It starts the desk server on 127.0.0.1 at a free port and closes it.
 "use strict";
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -299,6 +300,46 @@ try {
   ok(r.code === 1 && /denied/.test(r.out.error) && !readFileSync(s1, "utf8").includes("Model words"), "prose write: under an empty table a model cannot write prose");
   const elog = readFileSync(join(ep, "trellising.log.ndjson"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((e) => e.command === "prose.write");
   ok(elog.length === 3 && elog.every((e) => typeof e.args.text === "object" && /^[0-9a-f]{64}$/.test(e.args.text.sha256)), "log: a prose write is logged with the text's hash and length, never the text");
+  // ---- fixed statements by command ----
+  const t2 = readFileSync(s1, "utf8");
+  r = ecli(["fixed", "place", "--actor", "author", "--section", "s1", "--at", String(t2.indexOf("Everything")), "--ref", "inv:PB-001", "--clones", `inv=${ek}`]);
+  ok(r.code === 0 && prose(readFileSync(s1, "utf8")) === prose(t2) && (readFileSync(s1, "utf8").match(/\{\{inv:PB-001\}\}/g) || []).length === 2, "fixed place: places a bank entry's token at an offset, prose unchanged");
+  r = ecli(["fixed", "place", "--actor", "author", "--section", "s1", "--at", "0", "--ref", "inv:PB-999", "--clones", `inv=${ek}`]);
+  ok(r.code === 1 && /not in inv's bank/.test(r.out.error), "fixed place: an entry the bank lacks at the pin is refused");
+  r = ecli(["fixed", "remove", "--actor", "author", "--section", "s1", "--ref", "inv:PB-001", "--occurrence", "1"]);
+  ok(r.code === 0 && prose(readFileSync(s1, "utf8")) === prose(t2) && (readFileSync(s1, "utf8").match(/\{\{inv:PB-001\}\}/g) || []).length === 1, "fixed remove: removes one token and leaves prose as it was");
+  // ---- the desk server: a local page over the same commands ----
+  const { makeServer } = await import("../trellising/desk/serve.mjs");
+  const srv = makeServer({ paper: ep, clones: `inv=${ek}`, actor: "author", actorId: "check" });
+  await new Promise((res) => srv.listen(0, "127.0.0.1", res));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const post = (body, headers = {}) => fetch(`${base}/run`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+    let h = await fetch(`${base}/`);
+    ok(h.status === 200 && (await h.text()).includes("/desk.js"), "desk: serves the page");
+    h = await fetch(`${base}/design-contract.js`);
+    ok(h.status === 200 && (await h.text()).includes("export function markSvg"), "desk: serves the design contract module the marks come from");
+    h = await fetch(`${base}/../paper.yaml`);
+    const h2 = await fetch(`${base}/trellising/cli.mjs`);
+    ok(h.status === 404 && h2.status === 404, "desk: serves only its listed files");
+    let j = await (await post({ command: "claim.list", args: {} })).json();
+    ok(j.ok && j.result.kernels[0].claims.length === 5 && j.actor.id === "check", "desk: runs a command through the CLI as the configured actor, adding the clones");
+    j = await (await post({ command: "rm.rf", args: {} })).json();
+    ok(!j.ok && /unknown command/.test(j.error), "desk: refuses a command outside the CLI's table");
+    j = await (await post({ command: "claim.list", args: { actor: "model", paper: "/" } })).json();
+    ok(j.ok && j.actor.class === "author", "desk: a request cannot change the actor or the paper");
+    const { request } = await import("node:http");
+    const status = await new Promise((res) => { const q = request(`${base}/run`, { method: "POST", headers: { host: "evil.example", "content-type": "application/json" } }, (x) => { x.resume(); res(x.statusCode); }); q.end("{}"); });
+    ok(status === 403, "desk: refuses a request addressed to another host name");
+    h = await fetch(`${base}/run`, { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" });
+    ok(h.status === 415, "desk: refuses a POST that is not JSON");
+  } finally { srv.close(); }
+  const msrv = makeServer({ paper: ep, clones: `inv=${ek}`, actor: "model", actorId: "check" });
+  await new Promise((res) => msrv.listen(0, "127.0.0.1", res));
+  try {
+    const j = await (await fetch(`http://127.0.0.1:${msrv.address().port}/run`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ command: "prose.write", args: { section: "s1", text: "x" } }) })).json();
+    ok(!j.ok && /denied/.test(j.error), "desk: a desk run as a model is held to the same table (prose write denied)");
+  } finally { msrv.close(); }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

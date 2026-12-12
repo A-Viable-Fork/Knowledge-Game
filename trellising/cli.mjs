@@ -92,6 +92,16 @@ export const COMMANDS = {
     args: { section: "section id", claim: "reference kernel:id", occurrence: "which token, from 0 (default 0)" },
     required: ["section", "claim"],
   },
+  "fixed.place": {
+    about: "place a fixed statement {{kernel:PB-n}} at a character offset; its text comes verbatim from the bank at compile",
+    args: { section: "section id", at: "character offset in the section file", ref: "bank entry kernel:id, as race:PB-001", clones: "optional local clones, name=path, to check the entry exists at the pin" },
+    required: ["section", "at", "ref"],
+  },
+  "fixed.remove": {
+    about: "remove a fixed statement's token; the prose is untouched",
+    args: { section: "section id", ref: "bank entry kernel:id", occurrence: "which token of that entry in the file, from 0 (default 0)" },
+    required: ["section", "ref"],
+  },
   "flag.list": {
     about: "list the flags on every link: passage edited, upstream changed, claim gone, unrecorded, token removed",
     args: { clones: "optional local clones, name=path; without one a kernel's upstream changes go unchecked and say so" },
@@ -335,6 +345,45 @@ function run(command, a, dir, paper, ctx) {
     const { file, errors } = loadProfile(dir, a.export);
     if (errors.length) { const e = new Refusal(`${file}: ${errors.length} problem(s)`); e.result = { file, errors }; throw e; }
     return { file, ok: true };
+  }
+  if (command === "fixed.place") {
+    const { rel, abs } = sectionFile(dir, paper, a.section);
+    const text = readText(abs);
+    if (!/^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.:-]+$/.test(String(a.ref))) throw new Usage("--ref must be a bank entry kernel:id, as race:PB-001");
+    const name = a.ref.slice(0, a.ref.indexOf(":"));
+    const k = paper.kernels.find((x) => x.name === name);
+    if (!k) throw new Refusal(`no kernel named ${name} in this paper`);
+    const clones = parseClones(a.clones);
+    if (clones[name] && !readKernel(clones[name], k).bank.has(a.ref.slice(name.length + 1))) throw new Refusal(`${a.ref} is not in ${name}'s bank at ${k.pin.slice(0, 7)}`);
+    let at = indexArg(a.at, "at", undefined);
+    if (at > text.length) throw new Refusal(`--at ${at} is past the end of ${rel}`);
+    for (const t of tokens(text)) if (at > t.offset && at < t.offset + t.length) at = t.offset + t.length;
+    const para = paragraphs(text).find((p) => at >= p.start && at <= p.end);
+    const base = prose(text);
+    const tok = `{{${a.ref}}}`;
+    const place = (x) => {
+      if (para) { let e = x; while (e > para.start && /[ \t]/.test(text[e - 1])) e--; const out = text.slice(0, e) + ` ${tok}` + text.slice(e); return prose(out) === base ? out : null; }
+      const out = text.slice(0, x) + `${x > 0 && text[x - 1] !== "\n" ? "\n" : ""}${tok}\n` + text.slice(x);
+      return prose(out) === base ? out : null;
+    };
+    let after = null;
+    for (let x = at; x <= (para ? para.end : at) && after === null; x++) after = place(x);
+    if (after === null) throw new Refusal(`no place at or after --at ${at} takes the statement without changing prose`);
+    writeScaffold(abs, text, after);
+    return { file: rel, ref: a.ref, verified: Boolean(clones[name]) };
+  }
+  if (command === "fixed.remove") {
+    const { rel, abs } = sectionFile(dir, paper, a.section);
+    const text = readText(abs);
+    const n = indexArg(a.occurrence, "occurrence", 0);
+    const tok = tokens(text).filter((t) => t.kind === "fixed" && t.ref === a.ref)[n];
+    if (!tok) throw new Refusal(`no {{${a.ref}}} number ${n} in ${rel}`);
+    let s0 = tok.offset;
+    while (s0 > 0 && /[ \t]/.test(text[s0 - 1])) s0--;
+    let after = text.slice(0, s0) + text.slice(tok.offset + tok.length);
+    if (prose(after) !== prose(text)) after = text.slice(0, tok.offset) + text.slice(tok.offset + tok.length);
+    writeScaffold(abs, text, after);
+    return { file: rel, removed: a.ref, occurrence: n };
   }
   if (command === "paper.show") {
     const files = manuscriptFiles(dir);
