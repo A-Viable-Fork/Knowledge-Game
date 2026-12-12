@@ -191,6 +191,7 @@ fn main() {
             scene::update_stars,
             scene::update_glow,
             scene::update_support,
+            scene::update_coast,
             scene::update_background,
             scene::draw_edges,
         )

@@ -11,6 +11,9 @@ use crate::state::*;
 use atlas_core::state::claim_state;
 use atlas_theme::glow::{self, GlowKind};
 use atlas_theme::support::{self, Strand};
+use atlas_theme::conformance::{lin, over};
+use atlas_theme::islands::{islands, province_colours};
+use atlas_theme::land_mesh::{land_mesh, strips};
 use atlas_theme::{Shape, StarInput, marks, ornament};
 use std::collections::BTreeMap;
 use atlas_core::layout::{Face, LH, Lcg, Role};
@@ -234,6 +237,24 @@ pub fn update_support(
     }
 }
 
+/// Keep each coast at its width in screen pixels: rebuilt only when the zoom has moved.
+pub fn update_coast(cam: Res<Cam>, mut meshes: ResMut<Assets<Mesh>>, mut q: Query<(&mut Coast, &Mesh2d)>) {
+    let k = cam.k;
+    for (mut c, handle) in &mut q {
+        if c.drawn_at_k > 0.0 && ((k - c.drawn_at_k) / c.drawn_at_k).abs() < 0.02 {
+            continue;
+        }
+        let (pts, idx) = strips(&c.edges, c.width_px / k / 2.0);
+        let (cx, cy) = c.center;
+        let pos: Vec<[f32; 3]> = pts.iter().map(|p| [cx + p[0], -(cy + p[1]), 0.0]).collect();
+        if let Some(mut m) = meshes.get_mut(&handle.0) {
+            m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+            m.insert_indices(Indices::U32(idx));
+        }
+        c.drawn_at_k = k;
+    }
+}
+
 pub fn spawn_background(mut commands: Commands, tx: Res<Textures>) {
     let mut rng = Lcg::from_str("background");
     for layer in 0..3u8 {
@@ -249,8 +270,22 @@ pub fn spawn_background(mut commands: Commands, tx: Res<Textures>) {
     }
 }
 
+/// A galaxy's land, for a theme drawn as islands: each province filled with its tint over the land
+/// colour, composited in linear light as the contrast check composites it.
+#[derive(Component)]
+pub struct LandFill;
+
+/// A galaxy's coast, as strips kept at the theme's width in screen pixels whatever the zoom.
+#[derive(Component)]
+pub struct Coast {
+    pub edges: Vec<[[f32; 2]; 2]>,
+    pub center: (f32, f32),
+    pub width_px: f32,
+    pub drawn_at_k: f32,
+}
+
 /// Everything drawn in a galaxy's theme, despawned and drawn again when the theme switches.
-type DrawnByTheme = Or<(With<GalaxyGlow>, With<ArmDust>, With<RunText>, With<StarSprite>)>;
+type DrawnByTheme = Or<(With<GalaxyGlow>, With<ArmDust>, With<RunText>, With<StarSprite>, With<LandFill>, With<Coast>)>;
 
 /// Switch the default theme, from the panels or the T key: every galaxy is drawn again in it,
 /// except those a domain or kernel setting gives a theme of their own.
@@ -287,12 +322,54 @@ pub fn resolve_themes(atlas: Res<AtlasRes>, mut themes: ResMut<Themes>, mut ui: 
     }
 }
 
-pub fn spawn_galaxies(mut commands: Commands, atlas: Res<AtlasRes>, themes: Res<Themes>, fonts: Res<FontSet>, tx: Res<Textures>, mut spawned: ResMut<Spawned>) {
+#[allow(clippy::too_many_arguments)]
+pub fn spawn_galaxies(
+    mut commands: Commands,
+    atlas: Res<AtlasRes>,
+    themes: Res<Themes>,
+    fonts: Res<FontSet>,
+    tx: Res<Textures>,
+    mut spawned: ResMut<Spawned>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<ColorMaterial>>,
+) {
     let a = &atlas.0;
     for gi in spawned.0..a.galaxies.len() {
         let g = &a.galaxies[gi];
         let th = themes.of(gi);
         let (cx, cy) = g.center;
+        // the land, beneath the glows; the sea is the sky's own colour
+        if let Some(land) = &th.land {
+            let is = islands(&g.layout, &g.kernel.document.id);
+            let lm = land_mesh(&is);
+            let tint = province_colours(&is, land.provinces.len());
+            let of_part: BTreeMap<usize, usize> = is.provinces.iter().enumerate().map(|(pi, p)| (p.part, tint[pi])).collect();
+            let fill = lin(land.fill);
+            let colour: Vec<[f32; 4]> = lm
+                .part_of_vertex
+                .iter()
+                .map(|part| {
+                    let c = of_part.get(part).map_or(fill, |&t| over(fill, lin(land.provinces[t % land.provinces.len()]), land.tint_alpha));
+                    [c[0], c[1], c[2], 1.0]
+                })
+                .collect();
+            let pos: Vec<[f32; 3]> = lm.positions.iter().map(|p| [cx + p[0], -(cy + p[1]), 0.0]).collect();
+            let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+                .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+                .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colour)
+                .with_inserted_indices(Indices::U32(lm.indices));
+            commands.spawn((Mesh2d(meshes.add(mesh)), MeshMaterial2d(mats.add(ColorMaterial::default())), Transform::from_xyz(0.0, 0.0, -45.0), LandFill));
+            let empty = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+                .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, Vec::<[f32; 3]>::new())
+                .with_inserted_indices(Indices::U32(Vec::new()));
+            commands.spawn((
+                Mesh2d(meshes.add(empty)),
+                MeshMaterial2d(mats.add(ColorMaterial::from_color(col(land.coast)))),
+                Transform::from_xyz(0.0, 0.0, -44.0),
+                NoFrustumCulling,
+                Coast { edges: is.coast.clone(), center: (cx, cy), width_px: land.coast_width, drawn_at_k: 0.0 },
+            ));
+        }
         // soft core glow and arms, as the contrast check composites them
         for s in glow::glow_sprites(&g.layout) {
             let (c, base, z) = match s.kind {
