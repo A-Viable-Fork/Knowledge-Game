@@ -818,6 +818,15 @@ sizes are estimates; no Substack email has been measured. `substack-typed` adds 
 glyph shape with color repeating it; the check shows fill from the mark, shape and color from the kind,
 a default for a claim without one, and two kinds on one shape refused.
 
+The desk (added 2026-12-12): `trellising/desk/` is a local page served by `serve.mjs` that runs only
+CLI commands, with `paper show`, `claim list`, `prose write`, `link add --at`, `fixed place` and
+`fixed remove` added for it. The check shows the server serving only its listed files, refusing a
+command outside the table, another host name and a non-JSON body, keeping the configured actor and
+paper whatever a request says, and a desk run as a model held to the table; prose write refusing a
+token change and logging a hash, never the text; link add --at keeping prose unchanged. The browser
+flow (type @, pick, link at the cursor, read view, compile) was driven once in a headless browser on
+2026-12-12 and is not in CI.
+
 ## Specified, not built
 
 Everything else in this repository is specified and not yet built, named here so the scope is

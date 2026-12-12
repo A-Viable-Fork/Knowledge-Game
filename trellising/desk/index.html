@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!-- Role: the Trellising desk page, served by serve.mjs on this machine only. Every action on it is a
+     Trellising command, echoed in the status line as the shell command an agent would run. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trellising desk</title>
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/desk.css">
+</head>
+<body>
+<header class="bar">
+  <strong id="title">Trellising</strong>
+  <span id="actor" class="muted"></span>
+  <span id="save" class="muted" aria-live="polite"></span>
+  <code id="echo" class="echo" title="the command this action ran; an agent runs the same"></code>
+</header>
+<main class="desk">
+  <nav class="col left" aria-label="Sections">
+    <h2>Sections</h2>
+    <ol id="sections"></ol>
+    <form id="add-section" class="row">
+      <input name="title" placeholder="New section title" aria-label="New section title" required>
+      <button>Add</button>
+    </form>
+    <h2>Export</h2>
+    <div class="row">
+      <select id="profile" aria-label="Export profile"></select>
+      <button id="compile">Compile</button>
+    </div>
+    <p id="profile-about" class="muted small"></p>
+    <h2>Flags</h2>
+    <ul id="flags" class="flags"></ul>
+  </nav>
+  <section class="col mid" aria-label="Manuscript">
+    <div class="row tabs" role="tablist">
+      <button role="tab" id="tab-write" aria-selected="true">Write</button>
+      <button role="tab" id="tab-read" aria-selected="false">Read</button>
+      <span class="muted small">Type @ to link a claim where the cursor is. Ctrl+S saves.</span>
+    </div>
+    <div id="banner" class="banner" hidden></div>
+    <textarea id="editor" spellcheck="true" aria-label="Section text"></textarea>
+    <div id="reader" class="reader" hidden></div>
+    <div id="picker" class="picker" role="listbox" hidden></div>
+  </section>
+  <aside class="col right" aria-label="Claims">
+    <h2>Claims</h2>
+    <div class="row">
+      <input id="search" type="search" placeholder="Search id or words" aria-label="Search claims">
+    </div>
+    <div class="row">
+      <label class="small">View <select id="view" aria-label="Claim view"></select></label>
+      <label class="small"><input type="checkbox" id="show-fixed"> Fixed statements</label>
+    </div>
+    <ul id="claims" class="claims"></ul>
+  </aside>
+</main>
+<script type="module" src="/desk.js"></script>
+</body>
+</html>

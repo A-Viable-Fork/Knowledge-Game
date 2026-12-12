@@ -53,6 +53,12 @@ The built-in `substack` profile follows the Substack plan (Funding overview, 202
 
 `compile --export substack --preview email.html` shows the post as an email before it is sent: the post at email width, Substack's footer as a placeholder, and a dashed line where Gmail would clip it. The result's `email` reading gives the estimated size, the link count, where the clip falls, how many essay blocks show before it, and what hides behind it. Every number is an estimate the profile's `email` section states (Gmail's clip at about 102 KB of HTML, a few hundred bytes added per link by Substack's redirect, a template allowance counted before the post so the estimate errs early). Substack's own test email is the measurement.
 
+## The desk
+
+`node trellising/desk/serve.mjs --paper <dir> --clones race=<path>` serves the desk at http://127.0.0.1:4170/ on this machine only. Every action on it runs one Trellising command as the configured actor (`--actor`, author by default), and the status line shows the command an agent would type for the same act, so the desk and an agent have the same powers under the same table.
+
+Write in the editor; it saves through `prose write`, which refuses an edit that adds or drops a token. Type `@` where a claim belongs, a few words or an id, and Enter: the desk saves, then runs `link add --at` at that point. The claim panel's Link and Place buttons do the same at the cursor for a claim or a fixed statement. If an edit deletes a token, the desk offers to unlink what was removed through `link remove` or `fixed remove`. Flags list beside the section with Still carries it (`flag clear --keep yes`), Unlink and Show; the Read tab shows the text with each reference drawn in the chosen view and a margin mark on flagged paragraphs. The view menu is the catalogue in `desk/views.js` (sign, sign and id, sign and words, card); the Export panel compiles through any profile `export list` shows.
+
 ## Layout
 
 - `cli.mjs`: the command line and its command table.
@@ -60,5 +66,6 @@ The built-in `substack` profile follows the Substack plan (Funding overview, 202
 - `lib/manuscript.mjs`: paragraphs, tokens, prose and the classifier. `lib/ledger.mjs`: the link ledger and the flags.
 - `lib/kernel-read.mjs`: reads claim and bank ids at a pin from a local clone, for `paper check`. It reads the `  - id: X` list layout The_Race and A_Thermodynamic_Trap use; a file in another layout resolves nothing, so its references fail rather than pass.
 - `lib/compile.mjs`: the claim field reader, the mark rule, export profiles and the renderer. `exports/`: the built-in profiles.
+- `desk/`: the desk: `serve.mjs` (local server over the CLI), `index.html`, `desk.js`, `desk.css`, `views.js` (the claim views catalogue). Marks are drawn by `api/design-contract.js`, colors come from `app/style.css` tokens.
 - `schema/paper.schema.json`: the paper bank schema.
 - The check is `build/check-trellising.mjs`.

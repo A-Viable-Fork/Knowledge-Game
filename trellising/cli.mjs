@@ -18,7 +18,7 @@ import { decide, tableHash, FUNCTIONS, ACTORS, CELLS } from "./lib/permissions.m
 import { paragraphs, prose, proseHash, occurrence, classify, tokens } from "./lib/manuscript.mjs";
 import { readLedger, activeLinks, computeFlags } from "./lib/ledger.mjs";
 import { resolveRefs, claimVersions, readAtPin, blocksFromList, topLevelBlocks, DEFAULT_BANK } from "./lib/kernel-read.mjs";
-import { compile, checkProfile, scalarFields } from "./lib/compile.mjs";
+import { compile, checkProfile, scalarFields, markOf, claimUrl } from "./lib/compile.mjs";
 import { newPaper, addKernel, makePack, validate, JOINS, SHAPES, addSection, moveSection, selectClaim, orderClaim, setRole } from "./lib/paper.mjs";
 
 const PAPER_FILE = "paper.yaml";
@@ -74,9 +74,13 @@ export const COMMANDS = {
     required: ["section", "claim", "role"],
   },
   "link.add": {
-    about: "link a paragraph to a claim: inserts [@kernel:id] and records the paragraph's prose hash",
-    args: { section: "section id; its text is manuscript/<section>.md", paragraph: "paragraph index from 0", claim: "reference kernel:id", clones: "optional local clones, name=path, to record the claim's version" },
-    required: ["section", "paragraph", "claim"],
+    about: "link a paragraph to a claim: inserts [@kernel:id] (at the paragraph's end, or at --at) and records the paragraph's prose hash",
+    args: {
+      section: "section id; its text is manuscript/<section>.md", paragraph: "paragraph index from 0; inserts before its closing stop",
+      at: "or a character offset in the section file; a point inside a word moves to the word's end", claim: "reference kernel:id",
+      clones: "optional local clones, name=path, to record the claim's version",
+    },
+    required: ["section", "claim"],
   },
   "link.confirm": {
     about: "re-confirm a link after its paragraph or claim changed (\"still carries it\")",
@@ -87,6 +91,16 @@ export const COMMANDS = {
     about: "remove a link and its token (\"no longer carries it\"); the prose is untouched",
     args: { section: "section id", claim: "reference kernel:id", occurrence: "which token, from 0 (default 0)" },
     required: ["section", "claim"],
+  },
+  "fixed.place": {
+    about: "place a fixed statement {{kernel:PB-n}} at a character offset; its text comes verbatim from the bank at compile",
+    args: { section: "section id", at: "character offset in the section file", ref: "bank entry kernel:id, as race:PB-001", clones: "optional local clones, name=path, to check the entry exists at the pin" },
+    required: ["section", "at", "ref"],
+  },
+  "fixed.remove": {
+    about: "remove a fixed statement's token; the prose is untouched",
+    args: { section: "section id", ref: "bank entry kernel:id", occurrence: "which token of that entry in the file, from 0 (default 0)" },
+    required: ["section", "ref"],
   },
   "flag.list": {
     about: "list the flags on every link: passage edited, upstream changed, claim gone, unrecorded, token removed",
@@ -107,6 +121,21 @@ export const COMMANDS = {
     about: "classify a change between two versions of a section: prose, scaffold, or both",
     args: { old: "path to the earlier text", new: "path to the later text" },
     required: ["old", "new"],
+  },
+  "paper.show": {
+    about: "read the paper: paper.yaml, every section's text, and the active links",
+    args: {},
+    required: [],
+  },
+  "claim.list": {
+    about: "list every claim and fixed statement a kernel holds at its pin, with its mark and text, for pickers and views",
+    args: { clones: "local clones per kernel, name=path", kernel: "optional: one kernel name" },
+    required: ["clones"],
+  },
+  "prose.write": {
+    about: "write a section's text; its claim and fixed-statement tokens must stay as they were (links change through link commands)",
+    args: { section: "section id", text: "the section's full new text", from: "or a file holding it" },
+    required: ["section"],
   },
   "compile": {
     about: "render the manuscript through an export profile: substack (paste-ready HTML), markdown, or any profile file",
@@ -318,6 +347,83 @@ function run(command, a, dir, paper, ctx) {
     if (errors.length) { const e = new Refusal(`${file}: ${errors.length} problem(s)`); e.result = { file, errors }; throw e; }
     return { file, ok: true };
   }
+  if (command === "fixed.place") {
+    const { rel, abs } = sectionFile(dir, paper, a.section);
+    const text = readText(abs);
+    if (!/^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.:-]+$/.test(String(a.ref))) throw new Usage("--ref must be a bank entry kernel:id, as race:PB-001");
+    const name = a.ref.slice(0, a.ref.indexOf(":"));
+    const k = paper.kernels.find((x) => x.name === name);
+    if (!k) throw new Refusal(`no kernel named ${name} in this paper`);
+    const clones = parseClones(a.clones);
+    if (clones[name] && !readKernel(clones[name], k).bank.has(a.ref.slice(name.length + 1))) throw new Refusal(`${a.ref} is not in ${name}'s bank at ${k.pin.slice(0, 7)}`);
+    let at = indexArg(a.at, "at", undefined);
+    if (at > text.length) throw new Refusal(`--at ${at} is past the end of ${rel}`);
+    for (const t of tokens(text)) if (at > t.offset && at < t.offset + t.length) at = t.offset + t.length;
+    const para = paragraphs(text).find((p) => at >= p.start && at <= p.end);
+    const base = prose(text);
+    const tok = `{{${a.ref}}}`;
+    const place = (x) => {
+      if (para) { let e = x; while (e > para.start && /[ \t]/.test(text[e - 1])) e--; const out = text.slice(0, e) + ` ${tok}` + text.slice(e); return prose(out) === base ? out : null; }
+      const out = text.slice(0, x) + `${x > 0 && text[x - 1] !== "\n" ? "\n" : ""}${tok}\n` + text.slice(x);
+      return prose(out) === base ? out : null;
+    };
+    let after = null;
+    for (let x = at; x <= (para ? para.end : at) && after === null; x++) after = place(x);
+    if (after === null) throw new Refusal(`no place at or after --at ${at} takes the statement without changing prose`);
+    writeScaffold(abs, text, after);
+    return { file: rel, ref: a.ref, verified: Boolean(clones[name]) };
+  }
+  if (command === "fixed.remove") {
+    const { rel, abs } = sectionFile(dir, paper, a.section);
+    const text = readText(abs);
+    const n = indexArg(a.occurrence, "occurrence", 0);
+    const tok = tokens(text).filter((t) => t.kind === "fixed" && t.ref === a.ref)[n];
+    if (!tok) throw new Refusal(`no {{${a.ref}}} number ${n} in ${rel}`);
+    let s0 = tok.offset;
+    while (s0 > 0 && /[ \t]/.test(text[s0 - 1])) s0--;
+    let after = text.slice(0, s0) + text.slice(tok.offset + tok.length);
+    if (prose(after) !== prose(text)) after = text.slice(0, tok.offset) + text.slice(tok.offset + tok.length);
+    writeScaffold(abs, text, after);
+    return { file: rel, removed: a.ref, occurrence: n };
+  }
+  if (command === "paper.show") {
+    const files = manuscriptFiles(dir);
+    const sections = paper.document.parts.map((p) => ({ id: p.part_id, title: p.title, file: `${MANUSCRIPT}/${p.part_id}.md`, text: files[`${MANUSCRIPT}/${p.part_id}.md`] || "" }));
+    const links = [...activeLinks(ledgerEntries(dir)).values()];
+    return { paper, sections, links, table: tableHash(paper.permissions) };
+  }
+  if (command === "claim.list") {
+    const clones = parseClones(a.clones);
+    const out = [];
+    for (const k of paper.kernels) {
+      if (a.kernel !== undefined && k.name !== a.kernel) continue;
+      if (!clones[k.name]) { out.push({ kernel: k.name, read: false, why: `no clone given for ${k.name}` }); continue; }
+      const d = readKernel(clones[k.name], k);
+      const claims = [...d.claims].map(([id, f]) => {
+        const mark = markOf(f, d.standing.get(id));
+        return { ref: `${k.name}:${id}`, id, mark, part: f.part ?? null, register: f.register ?? null, text: f.claim || "", url: claimUrl(k, id, d.lines.get(id)) };
+      });
+      const fixed = [...d.bank].map(([id, f]) => ({ ref: `${k.name}:${id}`, id, source: f.source || "unknown", claims: Array.isArray(f.claims) ? f.claims : [], text: f.text || "" }));
+      out.push({ kernel: k.name, read: true, pin: k.pin, claims, fixed });
+    }
+    if (a.kernel !== undefined && out.length === 0) throw new Refusal(`no kernel named ${a.kernel} in this paper`);
+    return { kernels: out };
+  }
+  if (command === "prose.write") {
+    const { rel, abs } = sectionFile(dir, paper, a.section);
+    if ((a.text === undefined) === (a.from === undefined)) throw new Usage("prose write takes --text or --from, one of them");
+    const after = a.text !== undefined ? String(a.text) : readFileSync(resolve(a.from), "utf8");
+    const before = readText(abs);
+    const c = classify(before, after);
+    if (c.scaffold_changed) {
+      const e = new Refusal("the new text adds, removes or reorders claim or fixed-statement tokens; change links with link add or link remove, then write the prose");
+      e.result = { before: tokens(before).map((t) => `${t.kind}:${t.ref}`), after: tokens(after).map((t) => `${t.kind}:${t.ref}`) };
+      throw e;
+    }
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, after);
+    return { file: rel, ...c, hash_before: createHash("sha256").update(before).digest("hex"), hash_after: createHash("sha256").update(after).digest("hex") };
+  }
   if (command === "compile") {
     const { profile, file, errors } = loadProfile(dir, a.export);
     if (errors.length) { const e = new Refusal(`export profile ${file} is not valid`); e.result = { file, errors }; throw e; }
@@ -362,12 +468,31 @@ function run(command, a, dir, paper, ctx) {
     const { rel, abs } = sectionFile(dir, paper, a.section);
     const text = readText(abs);
     const paras = paragraphs(text);
-    const pi = indexArg(a.paragraph, "paragraph", undefined);
-    if (pi >= paras.length) throw new Refusal(`${rel} has ${paras.length} paragraph(s); --paragraph ${pi} is past the end`);
+    if ((a.paragraph === undefined) === (a.at === undefined)) throw new Usage("link add takes --paragraph or --at, one of them");
     if (!/^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.:-]+$/.test(String(a.claim))) throw new Usage("--claim must be a reference kernel:id, as race:QN6");
+    let pi, end;
+    if (a.at !== undefined) {
+      let at = indexArg(a.at, "at", undefined);
+      if (at > text.length) throw new Refusal(`--at ${at} is past the end of ${rel} (${text.length} characters)`);
+      // never inside a token, and never where a token would change prose (inside a word, before a
+      // closing mark): move forward to the first point where inserting it leaves prose as it was
+      for (const t of tokens(text)) if (at > t.offset && at < t.offset + t.length) at = t.offset + t.length;
+      const para = paras.find((p) => at >= p.start && at <= p.end);
+      if (!para) throw new Refusal(`--at ${at} is between paragraphs in ${rel}; place the cursor in a paragraph`);
+      pi = para.index;
+      const base = prose(text);
+      const fits = (x) => { let e = x; while (e > para.start && /[ \t]/.test(text[e - 1])) e--; return prose(text.slice(0, e) + ` [@${a.claim}]` + text.slice(e)) === base ? e : -1; };
+      end = -1;
+      for (let x = at; x <= para.end && end < 0; x++) end = fits(x);
+      if (end < 0) throw new Refusal(`no place at or after --at ${at} in paragraph ${pi} takes a token without changing prose`);
+    } else {
+      pi = indexArg(a.paragraph, "paragraph", undefined);
+      if (pi >= paras.length) throw new Refusal(`${rel} has ${paras.length} paragraph(s); --paragraph ${pi} is past the end`);
+      const para = paras[pi];
+      end = /[.!?]$/.test(para.text) ? para.end - 1 : para.end;
+    }
     const version = versionOf(paper, parseClones(a.clones), a.claim);
     const para = paras[pi];
-    const end = /[.!?]$/.test(para.text) ? para.end - 1 : para.end;
     const after = text.slice(0, end) + ` [@${a.claim}]` + text.slice(end);
     const all = tokens(after).filter((t) => t.kind === "claim" && t.ref === a.claim);
     const n = all.findIndex((t) => t.offset === end + 1);
@@ -498,7 +623,9 @@ export function main(argv, env = process.env) {
     if (!existsSync(join(dir, PAPER_FILE))) return;
     let hash = null;
     try { hash = tableHash(parse(readFileSync(join(dir, PAPER_FILE), "utf8")).permissions); } catch { /* an unreadable paper logs a null hash */ }
-    appendFileSync(join(dir, LOG_FILE), JSON.stringify({ at: new Date().toISOString(), command, actor, reason: reason ?? null, args, table: hash, outcome, ...extra }) + "\n");
+    // a section's text is logged as its hash and length, so the log stays a record of acts, not a copy of the prose
+    const logged = typeof args.text === "string" ? { ...args, text: { sha256: createHash("sha256").update(args.text).digest("hex"), length: args.text.length } } : args;
+    appendFileSync(join(dir, LOG_FILE), JSON.stringify({ at: new Date().toISOString(), command, actor, reason: reason ?? null, args: logged, table: hash, outcome, ...extra }) + "\n");
   };
   try {
     if (!spec) throw new Usage(`unknown command ${command}; run "commands" for the list`);
