@@ -1,13 +1,13 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "d421084a649027f7ce3ff0224e026ae575c10ef6",
+  "source_commit": "7820a4ef9ae6c3b23f94f4445e994128ee314d1c",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "d9ae761fb01d45c9b05140446de1763e7f3b4786c4d37ce4fbc5213d33d9b7d2",
+  "artifact_hash": "8453ae9d87b18d7b3cf092111d43f78248d26704296638c1923f8cda7e897d09",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
@@ -326,7 +326,8 @@
     "native/crates/atlas-core/Cargo.toml": "59ea1f8166eab8684a2e7eeb53b5c4305bb949ae53600f750a09bdfcf6e025d4",
     "native/crates/atlas-core/src/kernel.rs": "91ffd9f8936a3d0c7f08514776586a60c8e18bd524ed5f4d231a0d7fb314ed99",
     "native/crates/atlas-core/src/layout.rs": "41c6c23d0b0c32cda094898666af6394fe682fd3e19bdffaf92467c96cf4ba9c",
-    "native/crates/atlas-core/src/lib.rs": "d0e546c26a5d416bae876b972565d36b072f503fc4042bf97fd489947421899d",
+    "native/crates/atlas-core/src/lib.rs": "3018f914a93fe187af7170572916b767f2a5474669a1ddf7df15c85c5633bf3e",
+    "native/crates/atlas-core/src/search.rs": "e752e5cfe9f3fcb5969597a4e51d4fe4872b5f98d7df80095c211f129c9ab8f0",
     "native/crates/atlas-core/src/text.rs": "aebe11f68fa07f873360a88368cdf25d61808f63243b922ad802357ad7ec6e8b",
     "native/crates/atlas-core/src/world.rs": "46c8b7ddfc9dea9d1f28c4e580b4fa2e85fde9e6b807dc62405e1b58aa5be36a",
     "native/crates/atlas-core/src/zoom.rs": "0e52d4101156c51b4cab02978f5b0168c2c5ebadca13398ae254fd11dc374d11",

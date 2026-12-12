@@ -6,6 +6,7 @@
 
 pub mod kernel;
 pub mod layout;
+pub mod search;
 pub mod text;
 pub mod world;
 pub mod zoom;
