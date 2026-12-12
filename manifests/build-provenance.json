@@ -1,13 +1,13 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "d421084a649027f7ce3ff0224e026ae575c10ef6",
+  "source_commit": "7820a4ef9ae6c3b23f94f4445e994128ee314d1c",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "d9ae761fb01d45c9b05140446de1763e7f3b4786c4d37ce4fbc5213d33d9b7d2",
+  "artifact_hash": "64f82b3575873bfc08d517fd0b24e7b1b90257748602d611247ae3442cadbc4e",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
@@ -19,7 +19,7 @@
     "AGENTS.md": "86ef71861006de4bfba80ad0d70a671198075d775cec7c116a05a056d5f5a0ec",
     "CLAUDE.md": "16a4c53a4df5fe2620de0585a04481fdcf7917b6282a7ff7bf890814e243fcfe",
     "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
-    "README.md": "78cba3c63f637f083dfa3a785efdd7fa33f96a10bc2d575a07db0094a52faf3a",
+    "README.md": "f5f573c3fdf0540946a8180c407ec433970da4171641b30a924e8a72686cab24",
     "android/.gitignore": "0174d1f8f41f3789606773629d3998dca2c14bb8dd3db80864f8ce646ca0cfcf",
     "android/README.md": "5fc1d5209d392d24c6b44a19adbde53726a27b963bf00103921335d6be17e76c",
     "android/assetlinks.json": "3f5cb5e961561bec64595a3b2e3ba59604fd6ae69d0f17d40009f95b1a123799",
