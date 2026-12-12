@@ -1,5 +1,5 @@
 // Role: computes one galaxy's fixed layout from its kernel (part arms, text runs at the five zoom
-//   levels, claim stars, hit areas, arm dust) and places a galaxy centre in free space.
+//   levels, claim stars, hit areas) and places a galaxy centre in free space.
 // Contract: `layout_galaxy(kernel, fonts)` is a pure function of the kernel and the font bytes;
 //   `place(hint, footprint, placed)` returns a centre whose footprint overlaps no placed one.
 // Invariant: galaxy-local positions never depend on any other kernel, and placing a new galaxy
@@ -136,8 +136,6 @@ pub struct GalaxyLayout {
     pub nest_parent: Vec<Option<usize>>,
     /// clickable claim text at level 3 and level 4 (galaxy-local rects)
     pub hits: Vec<(u8, Rect, usize)>,
-    /// arm dust: galaxy-local x, y, brightness in 0..1
-    pub dust: Vec<[f32; 3]>,
 }
 
 /// Deterministic generator (Park-Miller, as the mock uses) seeded from the document id.
@@ -372,18 +370,7 @@ pub fn layout_galaxy(k: &Kernel, fonts: &Fonts) -> GalaxyLayout {
         }
     }
 
-    let mut rng = Lcg::from_str(&k.document.id);
-    let mut dust = Vec::with_capacity(300);
-    for i in 0..300 {
-        let arm = i % n;
-        let u = rng.next();
-        let a = -PI / 2.0 + arm as f32 / n as f32 * TAU + u * 1.6;
-        let r = 20.0 + u * radius * 1.35 + rng.next() * 22.0;
-        let b = rng.next();
-        dust.push([a.cos() * r, a.sin() * r, b]);
-    }
-
-    GalaxyLayout { radius, footprint, title_extent, parts, runs, stars, star_of, nest_parent, hits, dust }
+    GalaxyLayout { radius, footprint, title_extent, parts, runs, stars, star_of, nest_parent, hits }
 }
 
 /// Choose a galaxy centre: the hint if its footprint is free, else the first free point on a

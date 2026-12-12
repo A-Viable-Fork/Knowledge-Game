@@ -1,0 +1,107 @@
+{
+  "name": "hard-coded-pulse",
+  "ornament": "arm-dust",
+  "sky": {
+    "background": [
+      0.027,
+      0.043,
+      0.11
+    ],
+    "star_field": [
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "text": {
+    "title": "#eef2ff",
+    "thesis": "#a7b0d6",
+    "heading": "#8fb8ff",
+    "summary": "#dfe6ff",
+    "prose": "#c9d0ee",
+    "meta": "#a7b0d6",
+    "ink": "#eef2ff",
+    "muted": "#a7b0d6"
+  },
+  "states": {
+    "read": {
+      "color": "#7ff0e6",
+      "shape": "disc"
+    },
+    "secondary": {
+      "color": "#f5c76a",
+      "shape": "half-disc"
+    },
+    "conjecture": {
+      "color": "#b9a3ff",
+      "shape": "ring"
+    },
+    "killed": {
+      "color": "#ff5d5d",
+      "shape": "cross"
+    },
+    "question": {
+      "color": "#a7b0d6",
+      "shape": "diamond"
+    },
+    "held": {
+      "color": "#ff7aa8",
+      "shape": "outer-ring"
+    }
+  },
+  "focus": "#ffffff",
+  "glow": {
+    "core": "#8fb8ff",
+    "core_alpha": 0.3,
+    "arm": [
+      0.5,
+      0.94,
+      0.9
+    ],
+    "arm_alpha": 0.1,
+    "dust": [
+      0.87,
+      0.9,
+      1.0
+    ]
+  },
+  "edges": {
+    "line": "#8fb8ff",
+    "weak": "#f5c76a",
+    "focused": "#ff9fb8"
+  },
+  "panel": {
+    "fill": [
+      14,
+      21,
+      46,
+      238
+    ],
+    "rule": "#26305c",
+    "selection": "#263e8c",
+    "chip": [
+      20,
+      28,
+      60,
+      230
+    ],
+    "accent": "#7ff0e6",
+    "on_accent": "#070b1c"
+  },
+  "motion": {
+    "full": {
+      "twinkle": 0.22,
+      "pulse": 0.5,
+      "parallax": 0.45,
+      "zoom_parallax": 0.04,
+      "drift": 1.0
+    },
+    "reduced": {
+      "twinkle": 0.0,
+      "pulse": 0.5,
+      "parallax": 0.0,
+      "zoom_parallax": 0.0,
+      "drift": 0.0
+    }
+  }
+}

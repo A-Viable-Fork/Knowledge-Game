@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/atlas-core", "crates/atlas"]
+members = ["crates/atlas-core", "crates/atlas-theme", "crates/atlas"]
 
 [workspace.package]
 edition = "2024"

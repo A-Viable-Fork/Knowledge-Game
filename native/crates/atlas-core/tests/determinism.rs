@@ -44,9 +44,6 @@ fn snapshot(a: &Atlas) -> Vec<Vec<u32>> {
             for s in &g.layout.stars {
                 v.extend([s.x.to_bits(), s.y.to_bits()]);
             }
-            for d in &g.layout.dust {
-                v.extend(d.iter().map(|x| x.to_bits()));
-            }
             v
         })
         .collect()

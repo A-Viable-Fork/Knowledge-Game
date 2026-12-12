@@ -35,9 +35,6 @@ fn snapshot(l: &GalaxyLayout, changed: Option<usize>) -> Vec<u32> {
     for s in &l.stars {
         v.extend([s.x.to_bits(), s.y.to_bits()]);
     }
-    for d in &l.dust {
-        v.extend(d.iter().map(|x| x.to_bits()));
-    }
     v
 }
 
