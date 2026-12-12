@@ -98,7 +98,8 @@ cargo test -p atlas-core
 
 Parsing (the fixture loads, eight malformed shapes are rejected with a message), layout
 determinism (two builds are equal bit for bit; adding six kernels moves no existing node; no two
-galaxies overlap), cross-kernel edges resolve when their target arrives, subclaims nest at level 4.
+galaxies overlap), cross-kernel edges resolve when their target arrives, subclaims nest at level 4, and a claim's glyph
+or held flag moves no star, run or footprint (every claim of the fixture set to every state).
 
 ```bash
 atlas --screenshot out.png [--claim ID] [--zoom K] [--size WxH] [--os]
