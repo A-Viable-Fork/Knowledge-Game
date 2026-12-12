@@ -1,13 +1,13 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "ae6b8d8758045c620add154f078f54af955427a4",
+  "source_commit": "b4b57b17dcd702150610c03b2d122a82202de561",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "90b3e94443651aa066465560c3b69ee5977cdd8a6f6f28dc15863a777bd40687",
+  "artifact_hash": "b3961442c987ce7cf6a1c50b6b358fef8196b167a6e24ee52c5bfde2559f8401",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
@@ -19,7 +19,7 @@
     "AGENTS.md": "86ef71861006de4bfba80ad0d70a671198075d775cec7c116a05a056d5f5a0ec",
     "CLAUDE.md": "16a4c53a4df5fe2620de0585a04481fdcf7917b6282a7ff7bf890814e243fcfe",
     "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
-    "README.md": "78cba3c63f637f083dfa3a785efdd7fa33f96a10bc2d575a07db0094a52faf3a",
+    "README.md": "f5f573c3fdf0540946a8180c407ec433970da4171641b30a924e8a72686cab24",
     "android/.gitignore": "0174d1f8f41f3789606773629d3998dca2c14bb8dd3db80864f8ce646ca0cfcf",
     "android/README.md": "5fc1d5209d392d24c6b44a19adbde53726a27b963bf00103921335d6be17e76c",
     "android/assetlinks.json": "3f5cb5e961561bec64595a3b2e3ba59604fd6ae69d0f17d40009f95b1a123799",
@@ -386,7 +386,7 @@
     "trellis/exclusion-reservoir.md": "92b41468bb09636d65dfbbc1366fa6846b2d7955dd691535e74efc3563a4b185",
     "trellis/governing-trellis.md": "0b13b492428257d9871592bcad676706b4bae28729614b8954db3e911277709f",
     "trellis/parameters-register.md": "d1d785ecc5c9751e68131ca59f26ec1d2f2e1dbd3c22f89aa437dcad9331967b",
-    "trellis/sorry-ledger.md": "9bb31566d36db69e245f4275f646a5a70f27bab3aee193bd06963cd3d5e52053",
+    "trellis/sorry-ledger.md": "557838f39ee229d4213db407faf432ad551cba030c10b069718001c9360b9e31",
     "trellis/stage-manifest.json": "beadc0a1c30b02d712979408cdcb042714ad3d65a26ad3211d6dde15d3354bf9",
     "trellis/status-ledger.md": "5067d16369b12425402efbd4fa8eeb5108f56eba760a8f3a6d4e07b6661891f7",
     "upstream/lock.json": "dae6c1c28086dc6961f6d5d9d2a887f4f0f79d801e3af7fa54da123f8e0b9de0",
