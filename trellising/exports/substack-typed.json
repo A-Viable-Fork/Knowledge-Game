@@ -1,0 +1,71 @@
+{
+  "export": 1,
+  "name": "substack-typed",
+  "about": "The substack profile with the claim's type drawn too: the glyph's fill is its status (full read, half secondary, empty conjecture), its shape is its kind (circle truth, square rightness, diamond expression, triangle utility) and its color repeats the kind, so a reader or client without color still sees both. Shapes, colors and labels are the author's to set.",
+  "format": "html",
+  "signs": {
+    "read": "\u25cf",
+    "secondary": "\u25d0",
+    "conjecture": "\u25cb"
+  },
+  "marks": [
+    "read",
+    "secondary",
+    "conjecture"
+  ],
+  "link": "https://a-viable-fork.github.io/Knowledge-Game/app/#community={community}&claim={identity}",
+  "community": "a-viable-fork",
+  "identities": "identities.json",
+  "legend": {
+    "position": "top",
+    "text": "Each claim carries one glyph. Its fill is how far it is checked: {entries}. Its shape and color say what kind of claim it is: {types}. Each glyph opens that claim in the Knowledge Game."
+  },
+  "claim": "\u2009<a href=\"{url}\" title=\"{ref} ({type}, {mark})\" style=\"color:{color};text-decoration:none\">{sign}</a>",
+  "fixed": "{text}",
+  "unresolved": "[unresolved {ref}]",
+  "section": "<h2>{title}</h2>",
+  "key": {
+    "title": "Claims in this piece",
+    "legend": false,
+    "item": "<span style=\"color:{color}\">{sign}</span> <a href=\"{url}\">{ref}</a>: {text}"
+  },
+  "disclosure": {
+    "title": "Fixed statements",
+    "item": "{ref} (source: {source}): \u201c{text}\u201d"
+  },
+  "page": true,
+  "email": {
+    "clip_bytes": 102000,
+    "link_bytes": 300,
+    "template_bytes": 25000
+  },
+  "types": {
+    "field": "kind",
+    "map": {
+      "truth": {
+        "shape": "circle",
+        "color": "#2f6fd0",
+        "label": "fact"
+      },
+      "rightness": {
+        "shape": "square",
+        "color": "#c2410c",
+        "label": "judgment"
+      },
+      "expression": {
+        "shape": "diamond",
+        "color": "#9333ea",
+        "label": "wording"
+      },
+      "utility": {
+        "shape": "triangle",
+        "color": "#0f766e",
+        "label": "working rule"
+      }
+    },
+    "default": {
+      "shape": "circle",
+      "color": "#55595f"
+    }
+  }
+}

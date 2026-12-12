@@ -277,6 +277,16 @@ try {
   r = ecli(["compile", "--actor", "author", "--export", "markdown", "--clones", `inv=${ek}`, "--preview", pv]);
   ok(r.code === 1 && /no email section/.test(r.out.error), "compile --preview: a profile with no email section is refused");
   ok(checkProfile({ export: 1, name: "x", format: "markdown", claim: "{sign}", fixed: "{text}", unresolved: "?", email: { clip_bytes: 1 } }).some((x) => /html profiles only/.test(x)), "export check: an email section on a Markdown profile is named");
+  writeFileSync(join(ek, "claims", "claims.yaml"), readFileSync(join(ek, "claims", "claims.yaml"), "utf8").replace("  - id: C1\n", "  - id: C1\n    kind: rightness\n").replace("  - id: S1\n", "  - id: S1\n    kind: truth\n"));
+  eg("add", "-A"); eg("-c", "user.name=check", "-c", "user.email=check@invalid", "commit", "-qm", "kinds");
+  const typedPin = eg("rev-parse", "HEAD");
+  const pt = parse(readFileSync(join(ep, "paper.yaml"), "utf8")); const oldPin = pt.kernels[0].pin; pt.kernels[0].pin = typedPin; writeFileSync(join(ep, "paper.yaml"), emit(pt));
+  r = ecli(["compile", "--actor", "author", "--export", "substack-typed", "--clones", `inv=${ek}`]);
+  const byId = Object.fromEntries((r.out && r.out.result.claims || []).map((c) => [c.id, c]));
+  ok(r.code === 0 && byId.S1.sign === "◐" && byId.S1.type === "truth" && byId.C1.sign === "□" && byId.C1.type === "rightness" && r.out.result.output.includes('style="color:#c2410c;text-decoration:none">□</a>'), "compile substack-typed: fill is the mark, shape and color are the claim's kind (a rightness conjecture is an orange empty square)");
+  ok(byId.R1.sign === "●" && byId.R1.color === "#55595f", "compile substack-typed: a claim with no kind takes the profile's default shape and color");
+  pt.kernels[0].pin = oldPin; writeFileSync(join(ep, "paper.yaml"), emit(pt));
+  ok(checkProfile({ export: 1, name: "x", format: "html", claim: "{sign}", fixed: "{text}", unresolved: "?", types: { field: "kind", map: { a: { shape: "circle", color: "#000000" }, b: { shape: "circle", color: "#ff0000" } } } }).some((x) => /each type needs its own shape/.test(x)), "export check: two types on one shape are refused, so type never rides on color alone");
   r = ecli(["compile", "--actor", "author", "--export", "markdown", "--clones", `inv=${ek}`]);
   ok(r.code === 0 && r.out.result.output.includes(`[${SIGNS.read}](https://example.invalid/claims/R1 "inv:R1 (read)")`) && r.out.result.output.startsWith("# An invented piece"), "compile markdown: the same paper renders as Markdown sign links");
   execFileSync("mkdir", ["-p", join(ep, "exports")]);

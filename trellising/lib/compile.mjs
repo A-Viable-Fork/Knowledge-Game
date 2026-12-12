@@ -118,9 +118,18 @@ function inline(text) {
 
 // ---- export profiles ----
 
-export const PROFILE_FIELDS = ["export", "name", "about", "format", "signs", "marks", "sites", "link", "community", "identities", "legend", "claim", "fixed", "unresolved", "section", "key", "disclosure", "page", "email"];
+export const PROFILE_FIELDS = ["export", "name", "about", "format", "signs", "types", "marks", "sites", "link", "community", "identities", "legend", "claim", "fixed", "unresolved", "section", "key", "disclosure", "page", "email"];
 const LINK_KEYS = ["identity", "community", "ref", "kernel", "id"];
-const TEMPLATE_KEYS = { claim: ["url", "ref", "kernel", "id", "mark", "sign", "text"], fixed: ["ref", "kernel", "id", "source", "text"], unresolved: ["ref", "kind"] };
+// Shape families for the typed mode: fill carries the mark (full read, half secondary, empty
+// conjecture), the shape carries the claim's type, and color repeats the type, so a client that strips
+// color still shows both. Killed and question keep the profile's own signs.
+export const SHAPES = {
+  circle: { read: "\u25CF", secondary: "\u25D0", conjecture: "\u25CB" },
+  square: { read: "\u25A0", secondary: "\u25E7", conjecture: "\u25A1" },
+  diamond: { read: "\u25C6", secondary: "\u2B16", conjecture: "\u25C7" },
+  triangle: { read: "\u25B2", secondary: "\u25ED", conjecture: "\u25B3" },
+};
+const TEMPLATE_KEYS = { claim: ["url", "ref", "kernel", "id", "mark", "sign", "text", "type", "color"], fixed: ["ref", "kernel", "id", "source", "text"], unresolved: ["ref", "kind"] };
 
 export function checkProfile(p) {
   const errs = [];
@@ -149,6 +158,20 @@ export function checkProfile(p) {
     if (typeof p.link === "string" && p.link.includes("{community}") && typeof p.community !== "string") err("link uses {community}, so community must be set");
   }
   if (p.identities !== undefined && (typeof p.identities !== "string" || p.identities.startsWith("/") || p.identities.split("/").includes(".."))) err("identities is a file path inside the paper");
+  if (p.types !== undefined && p.types !== null) {
+    const t = p.types;
+    if (typeof t !== "object" || typeof t.field !== "string" || typeof t.map !== "object" || t.map === null) err("types must be null or {field, map: {type: {shape, color, label?}}, default?}");
+    else {
+      const entries = [...Object.entries(t.map), ...(t.default ? [["default", t.default]] : [])];
+      const shapes = new Set();
+      for (const [k, v] of entries) {
+        if (!v || !(v.shape in SHAPES)) err(`types.${k}.shape must be one of ${Object.keys(SHAPES).join(", ")}`);
+        if (!v || typeof v.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(v.color)) err(`types.${k}.color must be a #rrggbb color`);
+        if (k !== "default" && v && shapes.has(v.shape)) err(`types.${k} repeats shape ${v.shape}: each type needs its own shape, so it survives without color`);
+        if (v) shapes.add(v.shape);
+      }
+    }
+  }
   if (p.legend !== undefined && p.legend !== null) {
     const l = p.legend;
     if (typeof l !== "object" || !["top", "bottom"].includes(l.position) || typeof l.text !== "string" || !l.text.includes("{entries}")) err("legend must be null or {position: top|bottom, text holding {entries}, labels?}");
@@ -171,6 +194,14 @@ export function checkProfile(p) {
 const fill = (t, v, escape) => t.replace(/\{([a-z]+)\}/g, (_, k) => (k in v ? escape(String(v[k])) : `{${k}}`));
 const REF = /\[@([a-z][a-z0-9-]{0,31}):([A-Za-z0-9_.:-]+)\]/g;
 const FIXED = /\{\{([a-z][a-z0-9-]{0,31}):([A-Za-z0-9_.:-]+)\}\}/g;
+
+// a claim's type under the profile's types section: {type, shape, color}, or null without one
+function typeOf(profile, fields) {
+  if (!profile.types) return null;
+  const type = String(fields[profile.types.field] ?? "");
+  const v = profile.types.map[type] || profile.types.default;
+  return v ? { type: type || "unknown", shape: v.shape, color: v.color } : null;
+}
 
 // The claim's link: the profile's link template when it needs nothing missing (an {identity} needs the
 // claim's identity in the identities map), else the site chain claimUrl follows.
@@ -208,7 +239,9 @@ export function compile({ paper, sections, kernels, profile, identities = new Ma
     const mark = markOf(fields, data.standing.get(id));
     const l = linkFor(profile, k, id, data.lines.get(id), identities);
     const drawn = !Array.isArray(profile.marks) || profile.marks.includes(mark);
-    const c = { ref, kernel: name, id, mark, sign: signs[mark], url: l.url, link: l.via, drawn, text: fields.claim || "" };
+    const t = typeOf(profile, fields);
+    const sign = t && SHAPES[t.shape][mark] ? SHAPES[t.shape][mark] : signs[mark];
+    const c = { ref, kernel: name, id, mark, sign, type: t ? t.type : "", color: t ? t.color : "inherit", url: l.url, link: l.via, drawn, text: fields.claim || "" };
     used.set(ref, c);
     return c;
   };
@@ -277,7 +310,9 @@ export function compile({ paper, sections, kernels, profile, identities = new Ma
     const order = Array.isArray(profile.marks) ? profile.marks : Object.keys(SIGNS).filter((m) => claims.some((c) => c.mark === m));
     const labels = { ...Object.fromEntries(Object.keys(SIGNS).map((m) => [m, m])), ...(profile.legend.labels || {}) };
     const entries = order.map((m) => `${e(signs[m])} ${e(labels[m])}`).join(" \u00B7 ");
-    const text = profile.legend.text.replace("{entries}", entries);
+    const typed = profile.types && profile.types.map ? Object.entries(profile.types.map).map(([k, v]) => `${html ? `<span style="color:${v.color}">${SHAPES[v.shape].read}</span>` : SHAPES[v.shape].read} ${e(v.label || k)}`).join(" \u00B7 ") : "";
+    const shown = profile.types ? order.map((m) => `${e(SHAPES.circle[m] || signs[m])} ${e(labels[m])}`).join(" \u00B7 ") : entries;
+    const text = profile.legend.text.replace("{entries}", shown).replace("{types}", typed);
     (profile.legend.position === "top" ? head : tail).push(html ? `<blockquote><p>${text}</p></blockquote>` : `> ${text}`);
     labelTail("legend");
   }

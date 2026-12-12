@@ -814,7 +814,9 @@ deep link when an identity exists, and a malformed identities file refused. No "
 community exists yet, so no identity file exists for a real paper. `compile --preview` writes an email
 preview with an estimated Gmail clip line; the check shows a short post unclipped, a clip named with
 what it hides once past the profile's size, and a profile without an email section refused. The
-sizes are estimates; no Substack email has been measured.
+sizes are estimates; no Substack email has been measured. `substack-typed` adds the claim's kind as
+glyph shape with color repeating it; the check shows fill from the mark, shape and color from the kind,
+a default for a claim without one, and two kinds on one shape refused.
 
 ## Specified, not built
 
