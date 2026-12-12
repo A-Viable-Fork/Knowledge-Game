@@ -807,6 +807,16 @@ statement placed verbatim and disclosed with its source, an unresolved reference
 written to paper.yaml, a paper profile replacing signs and templates, a bad profile named and refused,
 and a model refused under an empty table. The claim field reader matched PyYAML on all four live files
 (read 2026-12-12). Whether a pasted page keeps its links and signs in the Substack editor is unchecked.
+The substack profile follows the Substack plan: three glyphs, a legend callout at the top, and links to
+the claim in the Knowledge Game by `#community=...&claim=<identity>` when the paper's identities.json
+names the identity; the check shows the legend first, undrawn marks and fallback links reported, a
+deep link when an identity exists, and a malformed identities file refused. No "a-viable-fork"
+community exists yet, so no identity file exists for a real paper. `compile --preview` writes an email
+preview with an estimated Gmail clip line; the check shows a short post unclipped, a clip named with
+what it hides once past the profile's size, and a profile without an email section refused. The
+sizes are estimates; no Substack email has been measured. `substack-typed` adds the claim's kind as
+glyph shape with color repeating it; the check shows fill from the mark, shape and color from the kind,
+a default for a claim without one, and two kinds on one shape refused.
 
 The desk (added 2026-12-12): `trellising/desk/` is a local page served by `serve.mjs` that runs only
 CLI commands, with `paper show`, `claim list`, `prose write`, `link add --at`, `fixed place` and

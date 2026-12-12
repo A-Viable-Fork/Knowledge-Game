@@ -143,6 +143,7 @@ export const COMMANDS = {
       export: "a built-in profile name (substack, markdown), a profile in <paper>/exports/<name>.json, or a path to a profile JSON file",
       clones: "local clones per kernel, name=path; every referenced kernel needs one, to read marks and text at the pin",
       out: "optional file to write; without it the output is in result.output",
+      preview: "optional file for an email preview: the post at email width with the estimated Gmail clip line (profiles with email)",
     },
     required: ["export", "clones"],
   },
@@ -438,9 +439,23 @@ function run(command, a, dir, paper, ctx) {
       if (!clones[n]) throw new Refusal(`the manuscript references ${n}; pass --clones ${n}=<path to a clone of ${k.repo}>`);
       kernels[n] = readKernel(clones[n], k);
     }
-    const r = compile({ paper, sections, kernels, profile });
+    let identities = new Map();
+    if (typeof profile.identities === "string") {
+      const f = join(dir, profile.identities);
+      if (existsSync(f)) {
+        let m;
+        try { m = JSON.parse(readFileSync(f, "utf8")); } catch (e) { throw new Refusal(`${profile.identities} is not JSON: ${e.message}`); }
+        if (!m || typeof m !== "object" || Array.isArray(m) || Object.values(m).some((v) => typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v))) throw new Refusal(`${profile.identities} must map kernel:id to a 64-hex claim identity`);
+        identities = new Map(Object.entries(m));
+      }
+    }
+    const r = compile({ paper, sections, kernels, profile, identities });
     if (a.out !== undefined) writeFileSync(resolve(a.out), r.output);
-    return { export: profile.name, profile: file, format: profile.format, claims: r.claims, fixed: r.fixed, unresolved: r.unresolved, ...(a.out !== undefined ? { written_to: resolve(a.out) } : { output: r.output }) };
+    if (a.preview !== undefined) {
+      if (!r.preview) throw new Refusal(`profile ${profile.name} has no email section, so there is no email to preview`);
+      writeFileSync(resolve(a.preview), r.preview);
+    }
+    return { export: profile.name, profile: file, format: profile.format, claims: r.claims, fixed: r.fixed, unresolved: r.unresolved, undrawn: r.undrawn, link_fallback: r.link_fallback, ...(r.email ? { email: r.email } : {}), ...(a.preview !== undefined ? { preview_written_to: resolve(a.preview) } : {}), ...(a.out !== undefined ? { written_to: resolve(a.out) } : { output: r.output }) };
   }
   if (command === "paper.init") {
     if (existsSync(join(dir, PAPER_FILE))) throw new Refusal(`${PAPER_FILE} already exists in ${dir}`);
