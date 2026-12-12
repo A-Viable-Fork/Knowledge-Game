@@ -162,7 +162,7 @@ pub fn run_capture(
             ));
             let tgt = *target;
             let set_k = |cam: &mut Cam, k: f32| {
-                *cam = Cam { x: tgt.x, y: tgt.y, k };
+                *cam = Cam::new(tgt.x, tgt.y, k);
             };
             if step_i >= plan.len() {
                 let mut f = std::fs::File::create(&*csv).expect("create sweep csv");

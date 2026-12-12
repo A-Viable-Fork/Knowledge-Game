@@ -4,8 +4,11 @@
 //   bytes, and read back data.
 // Invariant: everything here is deterministic for the same inputs.
 
+pub mod camera;
+pub mod commands;
 pub mod kernel;
 pub mod layout;
+pub mod search;
 pub mod state;
 pub mod text;
 pub mod world;

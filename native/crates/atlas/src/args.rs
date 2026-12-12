@@ -6,16 +6,21 @@
 use std::path::PathBuf;
 
 pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-motion] [--support] [--theme NAME] [--theme-settings FILE]
+      [--actions FILE] [--search TEXT] [--palette]
       [--screenshot OUT.png [--zoom K] [--size WxH]] [--sweep OUT.csv]
 
   --kernels DIR       load every *.json in DIR (default: the bundled invented fixture)
   --claim ID          arrive at claim ID at level 3 with its card open
-  --os                start in OS mode (private kernels, killed claims, held rings)
+  --os                start in OS mode (private kernels and held rings)
   --reduced-motion    no parallax, no pulse, cuts instead of flights
   --support           start with the underground support layer on (U switches it)
   --theme NAME        default theme: galaxy or star-chart (the T key switches while running)
   --theme-settings F  your theme choices: default theme, by domain, by kernel, your own
                       star shapes (JSON, keyed by document id)
+  --actions FILE      the node's actions list for the palette (default
+                      /etc/research-os/actions.json); shown, never run
+  --search TEXT       start with TEXT in the claim search box
+  --palette           start with the command palette open (P opens and closes it)
   --screenshot OUT    render one settled frame to OUT and exit
   --zoom K            camera zoom in screen pixels per world unit (with --screenshot)
   --size WxH          window size in logical pixels (default 1600x900)
@@ -32,6 +37,9 @@ pub struct Args {
     pub support: bool,
     pub theme: Option<String>,
     pub theme_settings: Option<PathBuf>,
+    pub actions: Option<PathBuf>,
+    pub search: Option<String>,
+    pub palette: bool,
     pub screenshot: Option<PathBuf>,
     pub zoom: Option<f32>,
     pub size: Option<(u32, u32)>,
@@ -53,6 +61,9 @@ impl Args {
                 "--support" => a.support = true,
                 "--theme" => a.theme = Some(need(&mut it, &f)?),
                 "--theme-settings" => a.theme_settings = Some(need(&mut it, &f)?.into()),
+                "--actions" => a.actions = Some(need(&mut it, &f)?.into()),
+                "--search" => a.search = Some(need(&mut it, &f)?),
+                "--palette" => a.palette = true,
                 "--screenshot" => a.screenshot = Some(need(&mut it, &f)?.into()),
                 "--sweep" => a.sweep = Some(need(&mut it, &f)?.into()),
                 "--quant-step" => {

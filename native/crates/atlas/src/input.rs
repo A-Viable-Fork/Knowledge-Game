@@ -36,10 +36,22 @@ pub fn advance_flight(mut flight: ResMut<Flight>, mut cam: ResMut<Cam>, time: Re
     if let Some(f) = flight.0 {
         let p = ((time.elapsed_secs() - f.t0) / f.dur).clamp(0.0, 1.0);
         let (x, y, k) = zoom::flight((f.from.x, f.from.y, f.from.k), (f.to.x, f.to.y, f.to.k), p);
-        *cam = Cam { x, y, k };
+        *cam = Cam::new(x, y, k);
         if p >= 1.0 {
             flight.0 = None;
         }
+    }
+}
+
+/// Keep the camera near content (U8): once no flight is under way, pull the camera back so the view
+/// always overlaps the essays visible in this mode (`atlas_core::camera::clamp_pan`).
+pub fn keep_near_content(atlas: Res<AtlasRes>, ui: Res<Ui>, vp: Res<Viewport>, flight: Res<Flight>, mut cam: ResMut<Cam>) {
+    if flight.0.is_some() {
+        return;
+    }
+    let c = atlas_core::camera::clamp_pan(&atlas.0, ui.os, &cam, &vp);
+    if c != cam.0 {
+        cam.0 = c;
     }
 }
 
@@ -66,10 +78,9 @@ pub fn open(ui: &mut Ui, key: ClaimKey) {
     ui.card_open = true;
 }
 
-/// Fly so that a claim's part is read at `level`, with room for the card.
+/// Fly so that a claim is read at `level`, inside the free area and clear of the card.
 pub fn go_to_claim(atlas: &AtlasRes, ui: &Ui, vp: &Viewport, key: ClaimKey, level: usize) -> Option<Cam> {
-    let pi = atlas.0.part_of(key)?;
-    Some(view_for(&atlas.0, key.galaxy, pi, level, vp, ui.card_open))
+    atlas_core::camera::view_for_claim(&atlas.0, key, level, vp, ui.card_open).map(Cam)
 }
 
 /// Topmost clickable claim under a screen point.
@@ -155,8 +166,20 @@ pub fn camera_input(
         if keys.just_pressed(KeyCode::Equal) || keys.just_pressed(KeyCode::NumpadAdd) { cam.zoom_at(&vp, center, 1.4); moved = true; }
         if keys.just_pressed(KeyCode::Minus) || keys.just_pressed(KeyCode::NumpadSubtract) { cam.zoom_at(&vp, center, 1.0 / 1.4); moved = true; }
         if keys.just_pressed(KeyCode::Escape) {
-            ui.card_open = false;
-            ui.focus = None;
+            if ui.palette {
+                ui.palette = false;
+            } else {
+                ui.card_open = false;
+                ui.focus = None;
+            }
+        }
+        // the map's shortcuts, from the one command table the palette shows
+        for (code, c) in [(KeyCode::KeyP, 'P'), (KeyCode::Slash, '/'), (KeyCode::KeyC, 'C'), (KeyCode::KeyU, 'U'), (KeyCode::KeyT, 'T')] {
+            if keys.just_pressed(code)
+                && let Some(cmd) = atlas_core::commands::for_key(c)
+            {
+                run(&mut ui, cmd);
+            }
         }
         if moved {
             flight.0 = None;
@@ -214,6 +237,14 @@ pub fn camera_input(
 fn click(c: Vec2, atlas: &AtlasRes, cam: &mut Cam, vp: &Viewport, ui: &mut Ui, flight: &mut Flight, time: &Time) {
     if let Some(key) = pick(atlas, cam, vp, ui, c) {
         open(ui, key);
+        // the card must not land on the claim just picked: move only when it would
+        let level = zoom::depth(cam.k).max(3);
+        let covered = atlas_core::camera::claim_rect(&atlas.0, key, level, cam, vp).is_some_and(|r| r.intersects(&atlas_core::camera::card_rect(vp)));
+        if covered {
+            if let Some(to) = go_to_claim(atlas, ui, vp, key, level) {
+                fly(flight, cam, ui, time, to, 0.6);
+            }
+        }
         return;
     }
     let a = &atlas.0;

@@ -5,6 +5,7 @@
 // Invariant: kernels are read only through `atlas_core::KernelSource`; the camera never moves a
 //   node.
 
+mod actions;
 mod args;
 mod capture;
 mod input;
@@ -49,7 +50,7 @@ fn main() {
         }
     };
     let (w, h) = args.size.unwrap_or((1600, 900));
-    let vp = Viewport { w: w as f32, h: h as f32 };
+    let vp = Viewport::new(w as f32, h as f32);
 
     let fonts = measures();
     let mut atlas = Atlas::default();
@@ -76,7 +77,7 @@ fn main() {
         }
     }
 
-    let mut ui = Ui { os: args.os, reduced_motion: args.reduced_motion, underground: args.support, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), ..default() };
+    let mut ui = Ui { os: args.os, reduced_motion: args.reduced_motion, underground: args.support, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), palette: args.palette, search: args.search.clone().unwrap_or_default(), ..default() };
     let settings = match &args.theme_settings {
         None => atlas_theme::Settings::default(),
         Some(p) => match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
@@ -106,9 +107,9 @@ fn main() {
                 input::open(&mut ui, key);
                 ui.arrived = true;
                 let pi = atlas.part_of(key).unwrap_or(0);
-                cam = view_for(&atlas, key.galaxy, pi, 3, &vp, true);
+                cam = atlas_core::camera::view_for_claim(&atlas, key, 3, &vp, true).map(Cam).unwrap_or_else(|| view_for(&atlas, key.galaxy, pi, 3, &vp, true));
                 if let (Some(z), Some((x, y))) = (args.zoom, atlas.star_pos(key)) {
-                    cam = Cam { x: x + atlas_core::layout::SZ[4] * 12.0, y, k: z };
+                    cam = Cam::new(x + atlas_core::layout::SZ[4] * 12.0, y, z);
                 }
             }
             None => {
@@ -129,9 +130,9 @@ fn main() {
                 let (pi, p) = g.layout.parts.iter().enumerate().max_by(|a, b| a.1.extent[4].h.total_cmp(&b.1.extent[4].h)).unwrap();
                 let _ = pi;
                 let e = p.extent[4];
-                Cam { x: g.center.0 + e.x + e.w / 2.0, y: g.center.1 + p.top + (e.y + e.h - p.top) / 2.0, k: 0.3 }
+                Cam::new(g.center.0 + e.x + e.w / 2.0, g.center.1 + p.top + (e.y + e.h - p.top) / 2.0, 0.3)
             })
-            .unwrap_or(Cam { x: 0.0, y: 0.0, k: 0.3 });
+            .unwrap_or(Cam::new(0.0, 0.0, 0.3));
         cam = target;
         Some(Capture { mode: Mode::Sweep { csv: csv.clone(), rows: Vec::new(), plan: capture::sweep_plan(), target }, frame: 0, step: 0, pending: 0, exit_in: None })
     } else {
@@ -161,6 +162,7 @@ fn main() {
     .insert_resource(cam)
     .insert_resource(vp)
     .insert_resource(ui)
+    .insert_resource(actions::load(args.actions.as_deref()))
     .insert_resource(Flight::default())
     .insert_resource(FontSet { display: Handle::default(), text: Handle::default(), semi: Handle::default(), measure: fonts })
     .init_resource::<scene::Spawned>()
@@ -179,6 +181,7 @@ fn main() {
             input::sync_viewport,
             input::camera_input,
             input::advance_flight,
+            input::keep_near_content,
             input::apply_camera,
             scene::switch_theme,
             apply_render,

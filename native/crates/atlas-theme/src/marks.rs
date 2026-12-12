@@ -7,6 +7,7 @@
 use crate::conformance::lin;
 use crate::tokens::{StarInput, Theme};
 use atlas_core::layout::SZ;
+use atlas_core::state::ClaimState;
 
 /// The largest factor support weight can give a star's radius.
 pub const WEIGHT_FACTOR_MAX: f32 = 2.6;
@@ -31,18 +32,30 @@ pub fn star_r(k: f32, weight: f32, focus: bool) -> f32 {
     star_r0(k) * (0.85 + 0.28 * weight.sqrt()).min(WEIGHT_FACTOR_MAX) * if focus { FOCUS_FACTOR } else { 1.0 }
 }
 
+/// How bright a killed claim's halo is drawn, in every view (D5): dimmed, never hidden.
+pub const KILLED_HALO_DIM: f32 = 0.4;
+/// How bright a killed claim's core is drawn: not dimmed, because the contrast baseline already
+/// holds a killed core in the galaxy theme below 3:1 and a dimmer core would fall further. The
+/// claim reads as dimmed through its halo; its shape and its text keep full strength.
+pub const KILLED_CORE_DIM: f32 = 1.0;
+
+/// The factors a claim state puts on its halo and its core.
+pub fn state_dim(s: ClaimState) -> (f32, f32) {
+    if s == ClaimState::Killed { (KILLED_HALO_DIM, KILLED_CORE_DIM) } else { (1.0, 1.0) }
+}
+
 fn boost(c: [f32; 3], b: f32) -> [f32; 3] {
     c.map(|x| x * b)
 }
 
 /// `tw` is the twinkle wave (1 at rest); `shown` false draws the star as inactive.
 pub fn halo(t: &Theme, i: StarInput, r: f32, tw: f32, shown: bool) -> Mark {
-    let dim = if shown { 1.0 } else { t.marks.inactive_alpha };
+    let dim = state_dim(i.state).0 * if shown { 1.0 } else { t.marks.inactive_alpha };
     Mark { px: r * 8.0, rgb: boost(lin(t.star(i).color), t.marks.halo_boost), alpha: t.marks.halo_alpha * tw * dim }
 }
 
 pub fn core(t: &Theme, i: StarInput, r: f32, tw: f32, shown: bool) -> Mark {
-    let dim = if shown { 1.0 } else { t.marks.inactive_alpha };
+    let dim = state_dim(i.state).1 * if shown { 1.0 } else { t.marks.inactive_alpha };
     Mark { px: r * 2.0, rgb: boost(lin(t.star(i).color), t.marks.core_boost), alpha: tw * dim }
 }
 

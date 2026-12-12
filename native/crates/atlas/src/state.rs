@@ -1,12 +1,13 @@
-// Role: the app's shared resources (the loaded atlas, camera, flight, mode, focus, fonts) and the
-//   camera arithmetic: page coordinates to screen, where to stand to read a part at a level.
+// Role: the app's shared resources (the loaded atlas, camera, flight, mode, focus, fonts), with the
+//   core's camera arithmetic (`atlas_core::camera`) wrapped for Bevy's screen vectors.
 // Contract: page coordinates are the core's (x right, y down, world units); the camera is (x, y)
 //   at the screen centre and k screen pixels per world unit.
 // Invariant: nothing here changes a galaxy's layout; the camera only reads it.
 
-use atlas_core::layout::{CPL, Fonts, SZ};
+use atlas_core::camera;
+pub use atlas_core::camera::{CARD_W, LEFT_W};
+use atlas_core::layout::Fonts;
 use atlas_core::world::{Atlas, ClaimKey};
-use atlas_core::zoom;
 use atlas_theme::{Colour, Registry, Settings, Theme, resolve};
 use bevy::prelude::*;
 
@@ -92,12 +93,9 @@ pub struct FontSet {
     pub measure: Fonts,
 }
 
-#[derive(Resource, Clone, Copy, Debug, PartialEq)]
-pub struct Cam {
-    pub x: f32,
-    pub y: f32,
-    pub k: f32,
-}
+/// The camera, as the app holds it: the core's camera (see `atlas_core::camera`) as a resource.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Deref, DerefMut)]
+pub struct Cam(pub camera::Cam);
 
 #[derive(Clone, Copy, Debug)]
 pub struct FlightState {
@@ -125,76 +123,76 @@ pub struct Ui {
     pub switch_theme: Option<String>,
     /// the underground support layer: every support link drawn beneath the stars
     pub underground: bool,
+    /// move to the next theme on the next frame (T, or the palette)
+    pub next_theme: bool,
+    /// the command palette is open (P)
+    pub palette: bool,
+    pub palette_query: String,
+    /// the claim search box and the claim states it leaves out
+    pub search: String,
+    pub search_off: Vec<atlas_core::state::ClaimState>,
+    /// put the cursor in the search box on the next frame (/, or the palette)
+    pub focus_search: bool,
+}
+
+/// Run one of the map's commands, from its key or from the palette.
+pub fn run(ui: &mut Ui, cmd: atlas_core::commands::Command) {
+    use atlas_core::commands::Command::*;
+    match cmd {
+        Palette => {
+            ui.palette = !ui.palette;
+            ui.palette_query.clear();
+        }
+        FlyTo => {
+            ui.palette = false;
+            ui.focus_search = true;
+        }
+        OpenCard => {
+            ui.palette = false;
+            if ui.focus.is_some() {
+                ui.card_open = true;
+            } else {
+                ui.notices.push("No claim in focus: click a star or search for one first.".into());
+            }
+        }
+        Underground => ui.underground = !ui.underground,
+        SwitchTheme => ui.next_theme = true,
+    }
 }
 
 /// Logical size of the primary window, refreshed every frame.
-#[derive(Resource, Clone, Copy)]
-pub struct Viewport {
-    pub w: f32,
-    pub h: f32,
+#[derive(Resource, Clone, Copy, Debug, Deref, DerefMut)]
+pub struct Viewport(pub camera::Viewport);
+
+impl Viewport {
+    pub fn new(w: f32, h: f32) -> Self {
+        Viewport(camera::Viewport { w, h })
+    }
 }
 
-/// Width of the claim card on the right, in logical pixels.
-pub const CARD_W: f32 = 380.0;
-/// Width the left panel takes on wide windows.
-pub const LEFT_W: f32 = 320.0;
-
 impl Cam {
+    pub fn new(x: f32, y: f32, k: f32) -> Self {
+        Cam(camera::Cam { x, y, k })
+    }
     pub fn to_screen(&self, vp: &Viewport, x: f32, y: f32) -> Vec2 {
-        Vec2::new((x - self.x) * self.k + vp.w / 2.0, (y - self.y) * self.k + vp.h / 2.0)
+        let (sx, sy) = self.0.to_screen(vp, x, y);
+        Vec2::new(sx, sy)
     }
     pub fn to_page(&self, vp: &Viewport, s: Vec2) -> (f32, f32) {
-        ((s.x - vp.w / 2.0) / self.k + self.x, (s.y - vp.h / 2.0) / self.k + self.y)
-    }
-    /// Visible page rect (x0, y0, x1, y1).
-    pub fn view_rect(&self, vp: &Viewport) -> (f32, f32, f32, f32) {
-        let hw = vp.w / 2.0 / self.k;
-        let hh = vp.h / 2.0 / self.k;
-        (self.x - hw, self.y - hh, self.x + hw, self.y + hh)
+        self.0.to_page(vp, s.x, s.y)
     }
     /// Zoom about a screen point, keeping the page point under it fixed.
     pub fn zoom_at(&mut self, vp: &Viewport, s: Vec2, f: f32) {
-        let (ax, ay) = self.to_page(vp, s);
-        self.k = (self.k * f).clamp(zoom::K_MIN, zoom::K_MAX);
-        self.x = ax - (s.x - vp.w / 2.0) / self.k;
-        self.y = ay - (s.y - vp.h / 2.0) / self.k;
+        self.0.zoom_at(vp, s.x, s.y, f);
     }
 }
 
-/// Where to stand to read part `pi` of galaxy `gi` at `level` (the mock's `view`).
+/// Where to stand to read part `pi` of galaxy `gi` at `level` (`atlas_core::camera::view_for`).
 pub fn view_for(a: &Atlas, gi: usize, pi: usize, level: usize, vp: &Viewport, card_open: bool) -> Cam {
-    let g = &a.galaxies[gi];
-    let (cx, cy) = g.center;
-    if level == 0 {
-        return Cam { x: cx, y: cy, k: 0.5 };
-    }
-    if level == 1 {
-        return Cam { x: cx, y: cy, k: (vp.w / (g.layout.radius * 3.2)).min(2.6) };
-    }
-    let p = &g.layout.parts[pi];
-    let wide = vp.w > 900.0;
-    let pl = if wide { LEFT_W + 20.0 } else { 16.0 };
-    let pr = if card_open && wide { CARD_W + 40.0 } else if wide { if level == 4 { 230.0 } else { 130.0 } } else { 16.0 };
-    let bw = SZ[level] * CPL * if level == 4 { 1.15 } else { 1.0 };
-    let e = p.extent[level];
-    let bh = (e.y + e.h - p.top).max(SZ[level]);
-    let k = (26.0 / SZ[level]).min((vp.w - pl - pr) / bw).min(vp.h * 0.8 / bh * 1.4);
-    Cam { x: cx + p.x + bw / 2.0 - ((pl - pr) / 2.0) / k, y: cy + p.top + bh.min(vp.h * 0.8 / k) / 2.0, k }
+    Cam(camera::view_for(a, gi, pi, level, vp, card_open))
 }
 
 /// A camera that frames every galaxy visible in this mode.
 pub fn overview(a: &Atlas, os: bool, vp: &Viewport) -> Cam {
-    let mut b = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-    for (i, g) in a.galaxies.iter().enumerate() {
-        if !a.live(i, os) {
-            continue;
-        }
-        let f = g.layout.footprint;
-        b = (b.0.min(g.center.0 - f), b.1.min(g.center.1 - f), b.2.max(g.center.0 + f), b.3.max(g.center.1 + f));
-    }
-    if b.0 > b.2 {
-        return Cam { x: 0.0, y: 0.0, k: 0.5 };
-    }
-    let k = (vp.w / (b.2 - b.0)).min(vp.h / (b.3 - b.1)) * 0.95;
-    Cam { x: (b.0 + b.2) / 2.0, y: (b.1 + b.3) / 2.0, k: k.clamp(zoom::K_MIN, 1.2) }
+    Cam(camera::overview(a, os, vp))
 }

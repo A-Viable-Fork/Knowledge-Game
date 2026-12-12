@@ -67,7 +67,7 @@ window adds a galaxy.
 - `assets/themes/star-chart.json`: a light theme, dark ink on a cream sky with no twinkle, the
   same six shapes, and no tonemapper (a light sky must not use one).
 - `crates/atlas/`: the Bevy app. `scene.rs` draws, `input.rs` moves the camera, `ui.rs` draws the
-  panels, `io.rs` reads directories and dropped files, `capture.rs` runs `--screenshot` and
+  panels, search and the command palette, `actions.rs` reads the node's actions list, `io.rs` reads directories and dropped files, `capture.rs` runs `--screenshot` and
   `--sweep`.
 - `assets/fonts/`: Red Hat Display ExtraBold and Red Hat Text Regular and SemiBold, under the SIL
   Open Font License (`OFL.txt`); compiled into the binary.
@@ -149,6 +149,27 @@ star core beside a neighbour's halo at 2.7:1. It is kept in `tests/contrast-base
 can only shrink: a new shortfall, one that gets worse, or one that is fixed but still listed fails the
 test. The check does not model support lines, star cores or the tonemapper; for the galaxy theme,
 drawn through one, its numbers are an estimate (see the head of `conformance.rs`).
+
+## Map controls
+
+The card never covers the claim it describes: on a wide window it is a column on the right and the
+camera frames the claim in the space left of it; under 900 pixels wide it is a sheet along the
+bottom. A trail at the top (all essays, then the essay, part and claim) flies back to any step,
+and panning stops before the view leaves the essays; an empty view shows an arrow to the nearest
+claim. The arithmetic lives in `atlas-core/src/camera.rs`, and `tests/camera.rs` sweeps window
+sizes from 500 to 1920 pixels wide against every starred claim.
+
+Killed claims show in both views, dimmed: the halo drops to 40% while the core keeps its cross and
+its strength, and the claim's text is not dimmed (`atlas-theme/tests/killed.rs`).
+
+Search (`/`) matches ids and words in every galaxy the view shows, filtered by claim state; killed
+matches are listed dimmed, and Enter flies to the first. The command palette (`P`) lists the map's
+commands from one table, `atlas-core/src/commands.rs`, each with its key (`/`, `C` for the focused
+claim's card, `U`, `T`), then the node's routine actions read at start from
+`/etc/research-os/actions.json` (or `--actions FILE`). The palette shows an action and never runs
+it; launching waits for Research_OS's local service. `tests/commands.rs` checks that every command
+has one key and one palette entry, that the list is read in Research_OS's shape, and that the
+app's reader holds no copy of the list and no way to run a program.
 
 ## The support layer
 
