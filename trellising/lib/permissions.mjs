@@ -19,10 +19,9 @@ export const FUNCTIONS = [
 export const ACTORS = ["author", "collaborator", "model"];
 export const CELLS = ["allow", "allow-with-reason", "deny"];
 
-// SORRY: SK-33. What an empty cell means is the operator's open question Q4-1 (epistack
-// docs/inbound/2026-12-12-trellising-formats.md, TF-4). This reads it the way the proposal
-// recommends, reading (a): empty is allow for the author and deny for everyone else, so a human
-// alone can do everything and agents do nothing until a cell opens. Provisional until ruled.
+// An empty cell is allow for the author and deny for collaborators and models, so a human alone can
+// do everything and agents do nothing until a cell opens [ruling: operator, 2026-12-12, Q4-1 of
+// epistack docs/inbound/2026-12-12-trellising-formats.md, TF-4].
 const EMPTY_CELL = { author: "allow", collaborator: "deny", model: "deny" };
 
 export function decide(permissions, fn, actor) {
@@ -34,7 +33,7 @@ export function decide(permissions, fn, actor) {
     allowed: cell !== "deny",
     needs_reason: cell === "allow-with-reason",
     cell,
-    rule: set ? "table" : "empty cell, provisional reading (a), Q4-1 open",
+    rule: set ? "table" : "empty cell: author allow, others deny (Q4-1, ruled 2026-12-12)",
   };
 }
 

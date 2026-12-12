@@ -42,7 +42,7 @@ ok(!JSON.stringify(schema).includes("\"glyph\""), "schema: no glyph field is sto
 ok(Object.keys(COMMANDS).every((c) => FUNCTIONS.includes(c)), "commands: every CLI command is a function the permission table governs");
 
 // ---- the empty table: no preset ----
-ok(decide({ cells: {} }, "prose.write", "author").allowed && !decide({ cells: {} }, "prose.write", "model").allowed && !decide({ cells: {} }, "kernel.add", "collaborator").allowed, "permissions: an empty table lets the author do everything and no one else (provisional reading (a), SK-33)");
+ok(decide({ cells: {} }, "prose.write", "author").allowed && !decide({ cells: {} }, "prose.write", "model").allowed && !decide({ cells: {} }, "kernel.add", "collaborator").allowed, "permissions: an empty table lets the author do everything and no one else (Q4-1, ruled 2026-12-12)");
 ok(!decide({ cells: { "prose.write": { author: "deny" } } }, "prose.write", "author").allowed, "permissions: a set cell wins over the empty-cell reading, the author included");
 ok(tableHash({ actors: ["a"], cells: { x: { y: "z" } } }) === tableHash({ cells: { x: { y: "z" } }, actors: ["a"] }), "permissions: the table hash ignores key order");
 

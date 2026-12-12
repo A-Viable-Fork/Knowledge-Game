@@ -782,7 +782,7 @@ and a command line whose every command prints one JSON object and passes the pap
 table first (`paper init`, `kernel add`, `pack make`). What `build/check-trellising.mjs` enforces:
 the YAML subset round-trips and refuses what it cannot read; the schema and the validator agree on
 fields, shapes, joins, cells and actors, and store no glyph; a paper starts with an empty table; under
-an empty table the author can run every command and a model none (a provisional reading, SK-33); a
+an empty table the author can run every command and a model none (ruled 2026-12-12); a
 set cell wins, `allow-with-reason` refuses without a reason; a pack joins by federation unless told
 otherwise and compose needs a host; an unknown flag or field is refused; every run against a paper
 is one log line with its actor, outcome and table hash. No interface exists yet, and no command

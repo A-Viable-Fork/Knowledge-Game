@@ -23,7 +23,7 @@ The last line works once the table opens `pack.make` to models with `allow-with-
 - `kernels`: each kernel at a full commit pin; its `name` is the claim namespace, so The_Race's QN6 is `race:QN6`.
 - `packs`: named groups of kernels. The join is `federation` by default (epistack [3.3]: each member keeps its own standing), `compose` with a host (every other member floors to ungraded), or `composite` over a shared schema.
 - `document`: the paper's parts and units in reading order. No glyph is stored; it is derived from the gate result and the claim's mark (Knowledge-Game SK-31) [ruling: operator, 2026-12-11].
-- `permissions`: function by actor class (author, collaborator, model), each cell `allow`, `allow-with-reason` or `deny`. A paper starts with no cells set and no preset [ruling: operator, 2026-12-11]. What an empty cell means is an open question; the reading used until it is ruled is SK-33.
+- `permissions`: function by actor class (author, collaborator, model), each cell `allow`, `allow-with-reason` or `deny`. A paper starts with no cells set and no preset [ruling: operator, 2026-12-11]. An empty cell is allow for the author and deny for collaborators and models [ruling: operator, 2026-12-12]. Actor classes are self-declared until per-agent accounts bind them (SK-33).
 
 ## Layout
 
