@@ -28,6 +28,7 @@ const PRECACHE_URLS = [
   "api/account.js",
   "api/alerts.js",
   "api/assistant.js",
+  "api/base16.js",
   "api/community.js",
   "api/compute/kernel-view.js",
   "api/compute/registry.js",

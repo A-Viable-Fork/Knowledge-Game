@@ -5,11 +5,15 @@
 //   choice and re-applies it instantly (periphery/app.js wires the actual DOM application).
 //   Under the skins, a density and a motion select offer api/skins.js's DENSITY_PRESETS and
 //   MOTION_PRESETS and apply the choice at once through periphery/skin-apply.js's setPresets (kept for
-//   the session; nothing here persists it).
+//   the session; nothing here persists it). Below them, a Base16 field takes a pasted scheme and
+//   installs it through api/base16.js's installBase16; a refusal shows every contract check it missed,
+//   with the measured value. Installed skins are listed with the shipped ones (api/skins.js's
+//   allSkins) for the session.
 // Invariant: the preview swatches are the skin's own api/skins.js token values, read directly, so a
 //   drift between a skin's real colors and its preview is structurally impossible.
 "use strict";
-import { SKINS, DENSITY_PRESETS, MOTION_PRESETS } from "../api/skins.js";
+import { allSkins, DENSITY_PRESETS, MOTION_PRESETS } from "../api/skins.js";
+import { installBase16 } from "../api/base16.js";
 import { getPresets, setPresets } from "./skin-apply.js";
 
 function el(tag, attrs, ...children) {
@@ -44,6 +48,33 @@ function renderPresetSelect(label, key, values, current) {
   );
 }
 
+function schemeName(text) {
+  const m = /^\s*(?:scheme|name)\s*:\s*["']?([^"'\n]+?)["']?\s*$/m.exec(text);
+  return m ? m[1].trim() : "";
+}
+
+function renderBase16Import(rerender) {
+  const field = el("textarea", { class: "skin-base16-input", rows: "6", "aria-label": "Base16 scheme", placeholder: 'base00: "rrggbb"\n...\nbase0F: "rrggbb"' });
+  const status = el("p", { class: "skin-base16-status", role: "status" });
+  const install = () => {
+    const text = field.value;
+    const name = schemeName(text) || "Imported scheme";
+    const id = `base16-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "imported"}`;
+    const result = installBase16(text, { id, label: name });
+    if (result.installed) { rerender(); return; }
+    status.textContent = `Not installed. ${result.failing.map((f) => `${f.name}${f.detail ? ` (${f.detail})` : ""}`).join("; ")}`;
+  };
+  return el(
+    "div",
+    { class: "skin-base16" },
+    el("h4", {}, "Import a Base16 scheme"),
+    el("p", {}, "Paste the sixteen slots, base00 to base0F. The scheme installs only if it passes the same contract as the shipped skins, and it lasts until the app reloads."),
+    field,
+    el("button", { type: "button", class: "skin-base16-install", onclick: install }, "Install"),
+    status
+  );
+}
+
 const GRADE_ROLES = [
   "grade-ungraded", "grade-asserted", "grade-supported", "grade-corroborated",
   "grade-checked", "grade-independently-rechecked", "grade-constitutive",
@@ -62,6 +93,7 @@ function renderSwatchRow(tokens) {
 }
 
 export function renderSkinPicker(container, { currentSkin, onChange }) {
+  const rerender = () => renderSkinPicker(container, { currentSkin, onChange });
   container.innerHTML = "";
   container.appendChild(
     el(
@@ -71,12 +103,12 @@ export function renderSkinPicker(container, { currentSkin, onChange }) {
       el(
         "p",
         {},
-        "A skin is a token set, never structure: layout, navigation, and behavior stay identical. Light and dark follow the system within whichever skin is chosen. Third-party skins are a future renderer-seam concern, not built here."
+        "A skin is a token set, never structure: layout, navigation, and behavior stay identical. Light and dark follow the system within whichever skin is chosen. A Base16 scheme can be imported below; other third-party skins are a future renderer-seam concern."
       ),
       el(
         "div",
         { class: "skin-options" },
-        ...SKINS.map((skin) =>
+        ...allSkins().map((skin) =>
           el(
             "label",
             { class: "skin-option" },
@@ -95,7 +127,8 @@ export function renderSkinPicker(container, { currentSkin, onChange }) {
         { class: "skin-presets" },
         renderPresetSelect("Density", "density", Object.keys(DENSITY_PRESETS), getPresets().density),
         renderPresetSelect("Motion", "motion", MOTION_PRESETS, getPresets().motion)
-      )
+      ),
+      renderBase16Import(rerender)
     )
   );
 }

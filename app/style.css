@@ -421,6 +421,12 @@ body { padding-bottom: calc(3.4rem + env(safe-area-inset-bottom, 0)); }
 .skin-preset { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; }
 .skin-preset-label { color: var(--ink-muted); }
 .skin-preset select { font: inherit; padding: 0.3rem 0.5rem; border-radius: var(--radius); border: 1px solid var(--line); background: var(--card-bg); color: var(--ink); min-height: 44px; }
+.skin-base16 { margin-top: 1rem; }
+.skin-base16 h4 { font-size: 0.9rem; margin: 0 0 0.3rem; }
+.skin-base16 p { font-size: 0.82rem; color: var(--ink-muted); margin: 0.2rem 0 0.5rem; }
+.skin-base16-input { width: 100%; font-family: ui-monospace, monospace; font-size: 0.8rem; padding: 0.5rem; border-radius: var(--radius); border: 1px solid var(--line); background: var(--card-bg); color: var(--ink); }
+.skin-base16-install { font: inherit; margin-top: 0.4rem; padding: 0.5rem 0.9rem; border-radius: var(--radius); border: 1px solid var(--focus); background: var(--focus); color: var(--on-accent); cursor: pointer; min-height: 44px; }
+.skin-base16-status:empty { display: none; }
 
 /* Sync state (Phase KG-7: inline in the slim bar's header row, not its own block) */
 .sync-state {

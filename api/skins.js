@@ -19,11 +19,15 @@
 //   applyPresets(tokens, {density, motion}) -> the tokens under a DENSITY_PRESETS density and a
 //   MOTION_PRESETS motion, plus the PRESET_ROLES properties; motionPresetFailures(tokens, motion) ->
 //   the duration tokens that motion leaves too long; durationMs(value) -> milliseconds or null.
-// Invariant: PURE. No DOM, no storage, no network; applying a skin's tokens to the document is
-//   periphery/skin-apply.js's job, never this module's. build/check-skins.mjs imports this registry
+//   installSkin(skin) -> {installed, verdict}: adds a run-time skin for the session only if
+//   api/skin-conformance.js's checkSkinConformance passes it and its id is not a shipped skin's;
+//   allSkins() -> SKINS followed by the installed skins; findSkin, tokensFor and resolveVariant see both.
+// Invariant: no DOM, no storage, no network; the one state is the session's installed-skin list.
+//   Applying a skin's tokens to the document is periphery/skin-apply.js's job, never this module's. build/check-skins.mjs imports this registry
 //   directly (the same object the runtime applies), never a parallel description of it, so the check
 //   and the render can never silently drift apart.
 "use strict";
+import { checkSkinConformance } from "./skin-conformance.js";
 
 export const GRADE_ROLES = [
   "grade-ungraded",
@@ -102,8 +106,27 @@ export const SKINS = [
   },
 ];
 
+// skins installed at run time (api/base16.js), held in memory for the session; persisting them belongs
+// to the vault, not built here. installSkin is the one way in, and it runs the skin contract itself.
+const INSTALLED = [];
+
+export function allSkins() {
+  return [...SKINS, ...INSTALLED];
+}
+
+export function installSkin(skin) {
+  const verdict = checkSkinConformance(skin);
+  if (!skin || typeof skin.id !== "string" || SKINS.some((s) => s.id === skin.id)) {
+    return { installed: false, verdict, reason: "the id is missing or held by a shipped skin" };
+  }
+  if (!verdict.pass) return { installed: false, verdict, reason: "the skin contract refused it" };
+  const at = INSTALLED.findIndex((s) => s.id === skin.id);
+  if (at >= 0) INSTALLED.splice(at, 1, skin); else INSTALLED.push(skin);
+  return { installed: true, verdict };
+}
+
 export function findSkin(skinId) {
-  return SKINS.find((s) => s.id === skinId) || null;
+  return allSkins().find((s) => s.id === skinId) || null;
 }
 
 export function tokensFor(skinId, variant) {
