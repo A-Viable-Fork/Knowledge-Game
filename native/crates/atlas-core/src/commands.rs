@@ -26,6 +26,8 @@ pub enum Command {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommandDef {
     pub cmd: Command,
+    /// the command's id in the shared design contract (`design/contract.json`)
+    pub id: &'static str,
     pub name: &'static str,
     /// the shortcut, as the character on the key
     pub key: char,
@@ -33,11 +35,11 @@ pub struct CommandDef {
 }
 
 pub const COMMANDS: &[CommandDef] = &[
-    CommandDef { cmd: Command::Palette, name: "Command palette", key: 'P', about: "open or close this list" },
-    CommandDef { cmd: Command::FlyTo, name: "Fly to a claim", key: '/', about: "search claims by id or words, then fly to one" },
-    CommandDef { cmd: Command::OpenCard, name: "Open card", key: 'C', about: "open the card of the claim in focus" },
-    CommandDef { cmd: Command::Underground, name: "Support lines", key: 'U', about: "turn the underground support layer on or off" },
-    CommandDef { cmd: Command::SwitchTheme, name: "Switch theme", key: 'T', about: "move to the next theme" },
+    CommandDef { cmd: Command::Palette, id: "palette", name: "Command palette", key: 'P', about: "open or close this list" },
+    CommandDef { cmd: Command::FlyTo, id: "fly-to", name: "Fly to a claim", key: '/', about: "search claims by id or words, then fly to one" },
+    CommandDef { cmd: Command::OpenCard, id: "open-card", name: "Open card", key: 'C', about: "open the card of the claim in focus" },
+    CommandDef { cmd: Command::Underground, id: "underground", name: "Support lines", key: 'U', about: "turn the underground support layer on or off" },
+    CommandDef { cmd: Command::SwitchTheme, id: "switch-theme", name: "Switch theme", key: 'T', about: "move to the next theme" },
 ];
 
 pub fn for_key(c: char) -> Option<Command> {

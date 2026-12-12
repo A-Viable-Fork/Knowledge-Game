@@ -70,6 +70,8 @@ jobs:
         run: node build/check-extension-seam.mjs
       - name: check-skins
         run: node build/check-skins.mjs
+      - name: check-design-contract
+        run: node build/check-design-contract.mjs
       - name: check-assistant
         run: node build/check-assistant.mjs
       - name: check-designer
