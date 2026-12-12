@@ -29,7 +29,7 @@ git push -u origin main
 This config's own fetch_locations already names: https://a-viable-fork.github.io/Knowledge-Game/communities/the-registry/snapshot/the-registry.snapshot.json
 The repository name and path below must match it exactly, or edit fetch_locations in the founding config and republish before going further.
 
-- [ ] The snapshot URL serves: open https://a-viable-fork.github.io/Knowledge-Game/communities/the-registry/snapshot/the-registry.snapshot.json directly; it should return the snapshot JSON, hash: c015c6f605a1621871688a1eb10adf1e72afef0a88f499c91cc34d3ab2469619
+- [ ] The snapshot URL serves: open https://a-viable-fork.github.io/Knowledge-Game/communities/the-registry/snapshot/the-registry.snapshot.json directly; it should return the snapshot JSON, hash: d69db2380c4858389dec23eb40e12a8bc1ca06a2f8ef404a0ba1a2fae502762d
 - [ ] The community card's own fetch_locations resolves to the same URL: check `communities/the-registry/community-card.json`'s `fetch_locations` field reads exactly the URL above, byte for byte.
 - [ ] One gate-check Actions run is green: open the new repository's Actions tab, confirm the
       "check" workflow (triggered by the push above) completed successfully. Link pattern:
