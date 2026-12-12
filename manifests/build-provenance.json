@@ -1,13 +1,13 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "64d43e3ffba7e87345ac0683e3181b4f79d9fd5a",
+  "source_commit": "06747d1db808f4cdeca616a94c8fb5437f19c0e5",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "33ff5ad3c26a2dfaa0d38317e19646bef8cd7e3eb070a4db3356519e9b5fd95d",
+  "artifact_hash": "808d1228a067d053a0e753c8374c222f3ced461271edc730c5f25ccde30564fc",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
@@ -88,7 +88,7 @@
     "build/check-extension-seam.mjs": "aecbf348f5aae584d1e1d9fc06bd927d865b06e809f76c4f32ae81a43da7418e",
     "build/check-feed-determinism.mjs": "2a706539885ec8d9ef7b842c21e2b856db84d09587bad2dba1bf3cea340fc156",
     "build/check-filter.mjs": "9a64b0c263047f5d6e4b4d28734c0173d05f9e2d648a73a6dc255cfb186ee539",
-    "build/check-frontier.mjs": "64ca6f83626085f58249551278a78357d159d67db3d14a62830e8632fe866216",
+    "build/check-frontier.mjs": "0bf511e812fcf8df9fd7b5329ffdac2380741699e22d5a59552c149571916233",
     "build/check-gate-feedback.mjs": "fbd7358e3ad65546ba3a8cde90541e63c5e4eaa0056d07a6f9c2901d21658e87",
     "build/check-glossary-render.mjs": "976f50a626f3709a2743019048e991a5a0e724087f1ab46789a8697ca0ec2a40",
     "build/check-graph.mjs": "502d0b59ea3db6883e5bdc43918e7d126f37e4a48be1ba18b63761e040b7f861",

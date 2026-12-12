@@ -1,13 +1,15 @@
 // Role: verifies the readiness frontier on the graph object (KG-GRAPH). A gap is on the frontier when
-//   its support cone holds no other open gap, so it can be worked now. Exercises periphery/graph-
-//   screen.js's buildGraphView (the DOM-free resolution the render path uses) and renderGraphScreen
-//   (under a minimal stub document) over invented graphs written inside this file.
+//   its support cone holds no other open gap, so it can be worked now. Exercises api/frontier.js's
+//   frontierGaps directly, periphery/graph-screen.js's buildGraphView (the DOM-free resolution the
+//   render path uses) and renderGraphScreen (under a minimal stub document) over invented graphs
+//   written inside this file, and confirms the screen computes no frontier of its own.
 // Contract: `node build/check-frontier.mjs` exits non-zero on any violation, naming it.
 // Invariant: read-only. Every fixture here is an invented graph and says so; no community snapshot is
 //   read. The open gaps come only from ctx.gaps() and ctx.characterizedGaps(), the stubs of the
 //   membrane reads the app passes in (periphery/app.js loadGraphScreen), so the check also confirms
 //   the screen derives no gap of its own from the grades it is shown.
 "use strict";
+import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 
@@ -120,6 +122,45 @@ for (const id of ["t-claim", "t-leaf", "t-blocked", "t-under"]) {
   ok(hasClass(id, "graph-node-frontier") === want && hasFlag(id) === want, `${id}: frontier class and mark ${want ? "present" : "absent"}`);
 }
 ok(hasClass("t-leaf", "graph-node-terminal"), "the frontier terminal t-leaf keeps its terminal class beside the frontier class");
+
+// =====================================================================================
+console.log("\n[8] api/frontier.js: frontierGaps computes the candidates from the gap reads and the links");
+const frontierPath = join(ROOT, "api", "frontier.js");
+let frontierGaps = null;
+if (existsSync(frontierPath)) ({ frontierGaps } = await import(frontierPath));
+ok(typeof frontierGaps === "function", "api/frontier.js exists and exports frontierGaps");
+const apiRun = (c) => frontierGaps({ gaps: c.gaps({}), characterizedGaps: c.characterizedGaps({}), links: c.graph.links });
+if (frontierGaps) {
+  const chainOut = apiRun(chain);
+  ok(JSON.stringify(chainOut.frontier_candidates) === JSON.stringify(["c-mid"]), `chain: candidates are exactly [c-mid] (got ${JSON.stringify(chainOut.frontier_candidates)})`);
+  ok(JSON.stringify(chainOut.open_gaps) === JSON.stringify(["c-mid", "c-top"]), `chain: open gaps are [c-mid, c-top], sorted (got ${JSON.stringify(chainOut.open_gaps)})`);
+  ok(JSON.stringify(apiRun(fan).frontier_candidates) === JSON.stringify(["d-goal"]), "fan: a gap whose cone is fully discharged is the one candidate");
+  const termOut = apiRun(term);
+  ok(JSON.stringify(termOut.frontier_candidates) === JSON.stringify(["t-leaf", "t-under"]), `terminals: candidates are [t-leaf, t-under] (got ${JSON.stringify(termOut.frontier_candidates)})`);
+  ok(termOut.open_gaps.includes("t-leaf") && termOut.open_gaps.includes("t-blocked"), "terminals: a characterized gap is an open gap");
+  ok(apiRun(ctxOf({ ids: ["c-top", "c-mid", "c-base"], links: chain.graph.links, gaps: [], terminals: [] })).frontier_candidates.length === 0, "no gaps reported, no candidates");
+  const out = frontierGaps({ gaps: [], characterizedGaps: [], links: [] });
+  ok(Array.isArray(out.frontier_candidates) && Array.isArray(out.open_gaps), "the result carries frontier_candidates and open_gaps arrays, even when empty");
+  ok(JSON.stringify(apiRun(term)) === JSON.stringify(apiRun(term)), "frontierGaps is deterministic over the same input");
+  const shuffled = frontierGaps({ gaps: [...term.gaps({})].reverse(), characterizedGaps: [...term.characterizedGaps({})].reverse(), links: [...term.graph.links].reverse() });
+  ok(JSON.stringify(shuffled) === JSON.stringify(termOut), "input order moves nothing: reversed inputs give the identical result");
+}
+
+// =====================================================================================
+console.log("\n[9] graph-screen.js renders the api result and computes no frontier itself");
+const screenSource = readFileSync(join(ROOT, "periphery", "graph-screen.js"), "utf8");
+const screenCode = screenSource.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((l) => l.replace(/\/\/.*$/, "")).join("\n");
+ok(/import\s*\{\s*frontierGaps\s*\}\s*from\s*"\.\.\/api\/frontier\.js"/.test(screenCode), "graph-screen.js imports frontierGaps from ../api/frontier.js");
+ok((screenCode.match(/\bfrontierGaps\s*\(/g) || []).length === 1, "graph-screen.js calls frontierGaps exactly once");
+ok(!/\b(nodeSetOf|supportCone|supportConeMembers|supportsInto)\b/.test(screenCode), "graph-screen.js walks no cone (no nodeSetOf, supportCone, supportConeMembers or supportsInto in its code)");
+ok(!/open_gaps|openGap/.test(screenCode), "graph-screen.js builds no open-gap set of its own");
+if (frontierGaps) {
+  for (const [name, c] of [["chain", chain], ["fan", fan], ["terminals", term]]) {
+    const fromApi = apiRun(c).frontier_candidates;
+    const fromView = buildGraphView(c).nodes.filter((n) => n.frontier).map((n) => n.id).sort();
+    ok(JSON.stringify(fromApi) === JSON.stringify(fromView), `${name}: the screen marks exactly the api's candidates (${JSON.stringify(fromView)})`);
+  }
+}
 
 console.log(`\n${fails === 0 ? "PASS" : `FAIL (${fails})`}: check-frontier`);
 process.exit(fails === 0 ? 0 : 1);
