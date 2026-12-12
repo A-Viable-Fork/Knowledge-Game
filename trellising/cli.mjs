@@ -17,7 +17,8 @@ import { emit, parse } from "./lib/yaml-subset.mjs";
 import { decide, tableHash, FUNCTIONS, ACTORS, CELLS } from "./lib/permissions.mjs";
 import { paragraphs, prose, proseHash, occurrence, classify, tokens } from "./lib/manuscript.mjs";
 import { readLedger, activeLinks, computeFlags } from "./lib/ledger.mjs";
-import { resolveRefs, claimVersions } from "./lib/kernel-read.mjs";
+import { resolveRefs, claimVersions, readAtPin, blocksFromList, topLevelBlocks, DEFAULT_BANK } from "./lib/kernel-read.mjs";
+import { compile, checkProfile, scalarFields } from "./lib/compile.mjs";
 import { newPaper, addKernel, makePack, validate, JOINS, SHAPES, addSection, moveSection, selectClaim, orderClaim, setRole } from "./lib/paper.mjs";
 
 const PAPER_FILE = "paper.yaml";
@@ -43,6 +44,7 @@ export const COMMANDS = {
       shape: `one of ${SHAPES.join(", ")} (default single)`,
       bank: "phrasing bank inside the kernel (default phrasing/bank.yaml)",
       clone: "optional local clone; when given, the pin and entry are checked with git",
+      site: "optional claim page template holding {id}, as https://example.org/claims/{id}; exports link each claim there",
     },
     required: ["name", "repo", "pin"],
   },
@@ -105,6 +107,25 @@ export const COMMANDS = {
     about: "classify a change between two versions of a section: prose, scaffold, or both",
     args: { old: "path to the earlier text", new: "path to the later text" },
     required: ["old", "new"],
+  },
+  "compile": {
+    about: "render the manuscript through an export profile: substack (paste-ready HTML), markdown, or any profile file",
+    args: {
+      export: "a built-in profile name (substack, markdown), a profile in <paper>/exports/<name>.json, or a path to a profile JSON file",
+      clones: "local clones per kernel, name=path; every referenced kernel needs one, to read marks and text at the pin",
+      out: "optional file to write; without it the output is in result.output",
+    },
+    required: ["export", "clones"],
+  },
+  "export.list": {
+    about: "list the export profiles this paper can use: built-in and its own exports/ folder",
+    args: {},
+    required: [],
+  },
+  "export.check": {
+    about: "check an export profile file and say what is wrong with it",
+    args: { export: "a profile name or path" },
+    required: ["export"],
   },
   "pack.make": {
     about: "group kernels already in the paper into a named pack; federation unless --join says otherwise",
@@ -251,7 +272,70 @@ function journal(dir, ctx, change) {
   appendFileSync(f, JSON.stringify({ at: new Date().toISOString(), actor: ctx.actor, reason: ctx.reason ?? null, ...change, prev }) + "\n");
 }
 
+const BUILTIN_EXPORTS = join(dirname(new URL(import.meta.url).pathname), "exports");
+function exportFiles(dir) {
+  const out = {};
+  for (const [where, d] of [["built-in", BUILTIN_EXPORTS], ["paper", join(dir, "exports")]]) {
+    if (!existsSync(d)) continue;
+    for (const f of readdirSync(d).filter((x) => x.endsWith(".json")).sort()) out[f.slice(0, -5)] = { where, file: join(d, f) };
+  }
+  return out;
+}
+function loadProfile(dir, name) {
+  const known = exportFiles(dir);
+  const file = known[name] ? known[name].file : resolve(String(name));
+  if (!existsSync(file)) throw new Refusal(`no export profile ${name}; built-in and paper profiles: ${Object.keys(known).join(", ")}`);
+  let p;
+  try { p = JSON.parse(readFileSync(file, "utf8")); } catch (e) { throw new Refusal(`${file} is not JSON: ${e.message}`); }
+  return { profile: p, file, errors: checkProfile(p) };
+}
+// a kernel's claims, standing, bank and claim line numbers, read at its pin
+function readKernel(clonePath, k) {
+  const claimsText = readAtPin(clonePath, k.pin, k.entry);
+  if (claimsText === null) throw new Refusal(`cannot read ${k.entry} at ${k.pin} in ${clonePath}`);
+  const claims = new Map([...blocksFromList(claimsText, "claims")].map(([id, b]) => [id, scalarFields(b)]));
+  const lines = new Map();
+  claimsText.split(/\r?\n/).forEach((l, i) => { const m = l.match(/^ {0,4}- (?:\{\s*)?id:\s*["']?([A-Za-z0-9_.:-]+)/); if (m && !lines.has(m[1])) lines.set(m[1], i + 1); });
+  const dir = k.entry.includes("/") ? k.entry.slice(0, k.entry.lastIndexOf("/") + 1) : "";
+  const st = readAtPin(clonePath, k.pin, `${dir}standing.yaml`);
+  const standing = new Map(st === null ? [] : [...topLevelBlocks(st)].map(([id, b]) => [id, { standing: ((b.match(/^\s+standing:\s*['"]?([A-Za-z-]+)/m) || [])[1]) || null }]));
+  const bt = readAtPin(clonePath, k.pin, k.bank || DEFAULT_BANK);
+  const bank = new Map(bt === null ? [] : [...blocksFromList(bt, "entries")].map(([id, b]) => [id, scalarFields(b)]));
+  return { claims, standing, bank, lines };
+}
+
 function run(command, a, dir, paper, ctx) {
+  if (command === "export.list") {
+    return Object.entries(exportFiles(dir)).map(([name, x]) => {
+      let about = null, errors;
+      try { const p = JSON.parse(readFileSync(x.file, "utf8")); about = p.about || null; errors = checkProfile(p); } catch (e) { errors = [e.message]; }
+      return { name, where: x.where, file: x.file, about, ok: errors.length === 0, errors };
+    });
+  }
+  if (command === "export.check") {
+    const { file, errors } = loadProfile(dir, a.export);
+    if (errors.length) { const e = new Refusal(`${file}: ${errors.length} problem(s)`); e.result = { file, errors }; throw e; }
+    return { file, ok: true };
+  }
+  if (command === "compile") {
+    const { profile, file, errors } = loadProfile(dir, a.export);
+    if (errors.length) { const e = new Refusal(`export profile ${file} is not valid`); e.result = { file, errors }; throw e; }
+    const clones = parseClones(a.clones);
+    const files = manuscriptFiles(dir);
+    const sections = paper.document.parts.map((p) => ({ id: p.part_id, title: p.title, text: files[`${MANUSCRIPT}/${p.part_id}.md`] || "" }));
+    const names = new Set();
+    for (const s of sections) for (const t of tokens(s.text)) names.add(t.ref.slice(0, t.ref.indexOf(":")));
+    const kernels = {};
+    for (const n of names) {
+      const k = paper.kernels.find((x) => x.name === n);
+      if (!k) continue;
+      if (!clones[n]) throw new Refusal(`the manuscript references ${n}; pass --clones ${n}=<path to a clone of ${k.repo}>`);
+      kernels[n] = readKernel(clones[n], k);
+    }
+    const r = compile({ paper, sections, kernels, profile });
+    if (a.out !== undefined) writeFileSync(resolve(a.out), r.output);
+    return { export: profile.name, profile: file, format: profile.format, claims: r.claims, fixed: r.fixed, unresolved: r.unresolved, ...(a.out !== undefined ? { written_to: resolve(a.out) } : { output: r.output }) };
+  }
   if (command === "paper.init") {
     if (existsSync(join(dir, PAPER_FILE))) throw new Refusal(`${PAPER_FILE} already exists in ${dir}`);
     const p = newPaper({ id: a.id, title: a.title });
@@ -378,7 +462,7 @@ export function main(argv, env = process.env) {
     print({ ok: true, command: "commands", result: COMMANDS });
     return 0;
   }
-  const command = `${pos[0]}.${pos[1] || ""}`;
+  const command = pos[1] === undefined && pos[0] === "compile" ? "compile" : `${pos[0]}.${pos[1] || ""}`;
   const dir = resolve(typeof flags.paper === "string" ? flags.paper : ".");
   let args = { ...flags };
   try {

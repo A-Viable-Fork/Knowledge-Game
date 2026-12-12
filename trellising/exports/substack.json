@@ -1,0 +1,13 @@
+{
+  "export": 1,
+  "name": "substack",
+  "about": "HTML to open in a browser and paste into the Substack editor. Each claim reference becomes its sign linked to the claim's page; the piece closes with a claim key and a disclosure of fixed statements. Signs are characters because the editor strips SVG and CSS on paste.",
+  "format": "html",
+  "claim": " <a href=\"{url}\" title=\"{ref} ({mark})\">{sign}</a>",
+  "fixed": "{text}",
+  "unresolved": "[unresolved {ref}]",
+  "section": "<h2>{title}</h2>",
+  "key": { "title": "Claims in this piece", "legend": true, "item": "{sign} <a href=\"{url}\">{ref}</a>: {text}" },
+  "disclosure": { "title": "Fixed statements", "item": "{ref} (source: {source}): “{text}”" },
+  "page": true
+}

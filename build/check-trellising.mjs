@@ -17,6 +17,7 @@ import { REQUIRED, SHAPES, JOINS, validate } from "../trellising/lib/paper.mjs";
 import { COMMANDS } from "../trellising/cli.mjs";
 import { idsFromList } from "../trellising/lib/kernel-read.mjs";
 import { prose, classify } from "../trellising/lib/manuscript.mjs";
+import { SIGNS, markOf, scalarFields, checkProfile } from "../trellising/lib/compile.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "trellising", "cli.mjs");
@@ -214,6 +215,66 @@ try {
   const jl = readFileSync(join(paper, "permissions.journal.ndjson"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
   const lines = readFileSync(join(paper, "permissions.journal.ndjson"), "utf8").trim().split("\n");
   ok(jl.length === 2 && jl[0].prev === null && jl[1].prev === createHash("sha256").update(lines[0]).digest("hex") && jl[1].table_before === jl[0].table_after, "permissions journal: every change is a line chained to the one before, with the table hash before and after");
+  // ---- exports: the manuscript through a profile, signs derived at the pin ----
+  const ek = join(dir, "export-kernel");
+  const eg = (...a) => execFileSync("git", ["-C", ek, ...a], { encoding: "utf8" }).trim();
+  execFileSync("git", ["init", "-q", ek]);
+  execFileSync("mkdir", ["-p", join(ek, "claims")]);
+  writeFileSync(join(ek, "claims", "claims.yaml"), [
+    "claims:",
+    "  - id: R1", "    claim: \"Grounded, with a comma, and 'quotes'.\"", "    register: evidence", "    terminals: [\"bib: key2020\", \"ruling: author, 2026-01-01\"]",
+    "  - id: S1", "    claim: Owes a source.", "    register: evidence", "    terminals:", "      - \"missing: Someone, A Book (secondary)\"",
+    "  - id: C1", "    claim: \"A conjecture.\"", "    register: conjecture",
+    "  - id: Q1", "    claim: \"Does it hold?\"", "    register: design",
+    "  - id: K1", "    claim: \"Ruled dead.\"", "    register: evidence", "",
+  ].join("\n"));
+  writeFileSync(join(ek, "claims", "standing.yaml"), "K1:\n  standing: killed\nR1:\n  standing: ruled\n");
+  execFileSync("mkdir", ["-p", join(ek, "phrasing")]);
+  writeFileSync(join(ek, "phrasing", "bank.yaml"), "entries:\n  - id: PB-001\n    text: \"A fixed line, word for word.\"\n    source: model\n");
+  eg("add", "-A"); eg("-c", "user.name=check", "-c", "user.email=check@invalid", "commit", "-qm", "v1");
+  const epin = eg("rev-parse", "HEAD");
+  const ep = join(dir, "export-paper");
+  const ecli = (args) => {
+    try { return { code: 0, out: JSON.parse(execFileSync(process.execPath, [CLI, ...args, "--paper", ep], { encoding: "utf8", env: { ...process.env, TRELLISING_ACTOR: "" } })) }; }
+    catch (e) { let out = null; try { out = JSON.parse(e.stdout); } catch { /* not JSON */ } return { code: e.status, out }; }
+  };
+  ecli(["paper", "init", "--actor", "author", "--id", "piece", "--title", "An invented piece"]);
+  r = ecli(["kernel", "add", "--actor", "author", "--name", "inv", "--repo", "invented/kernel", "--pin", epin, "--site", "https://example.invalid/claims/{id}"]);
+  ok(r.code === 0 && r.out.result.kernel.site === "https://example.invalid/claims/{id}", "kernel add: --site stores a claim page template");
+  r = ecli(["kernel", "add", "--actor", "author", "--name", "bad", "--repo", "invented/kernel", "--pin", epin, "--site", "https://example.invalid/claims"]);
+  ok(r.code === 1, "kernel add: a site template without {id} is refused");
+  ecli(["section", "add", "--actor", "author", "--id", "s1", "--title", "Opening"]);
+  execFileSync("mkdir", ["-p", join(ep, "manuscript")]);
+  writeFileSync(join(ep, "manuscript", "s1.md"), "Plain *prose* & more [@inv:R1] [@inv:S1].\n\n{{inv:PB-001}}\n\nThe rest [@inv:C1] [@inv:Q1] [@inv:K1], and a ghost [@inv:GONE].\n");
+  const marks = { R1: "read", S1: "secondary", C1: "conjecture", Q1: "question", K1: "killed" };
+  r = ecli(["compile", "--actor", "author", "--export", "substack", "--clones", `inv=${ek}`]);
+  ok(r.code === 0 && r.out.result.claims.length === 5 && r.out.result.claims.every((c) => c.mark === marks[c.id] && c.sign === SIGNS[c.mark]), "compile: each claim's mark is derived at the pin (read, secondary, conjecture, question, killed) and drawn as its sign");
+  const html = r.out.result.output || "";
+  ok(html.includes(`Plain <em>prose</em> &amp; more <a href="https://example.invalid/claims/R1" title="inv:R1 (read)">${SIGNS.read}</a>`), "compile substack: a reference becomes its sign linked to the kernel's claim page, and prose passes through escaped");
+  ok(html.includes("<p>A fixed line, word for word.</p>") && /Fixed statements[\s\S]*inv:PB-001 \(source: model\)/.test(html), "compile substack: a fixed statement is placed verbatim and disclosed with its source");
+  ok(/Claims in this piece[\s\S]*Grounded, with a comma, and &#39;quotes&#39;\.|Claims in this piece[\s\S]*Grounded, with a comma, and 'quotes'\./.test(html), "compile substack: the claim key lists each claim with its text read at the pin");
+  ok(html.includes("a ghost [unresolved inv:GONE]") && r.out.result.unresolved.length === 1 && r.out.result.unresolved[0].ref === "inv:GONE", "compile: an unresolved reference stays visible in the output and is listed once");
+  ok(!/glyph|sign|mark/.test(readFileSync(join(ep, "paper.yaml"), "utf8")), "compile: no sign or mark is written to paper.yaml (SK-31)");
+  r = ecli(["compile", "--actor", "author", "--export", "markdown", "--clones", `inv=${ek}`]);
+  ok(r.code === 0 && r.out.result.output.includes(`[${SIGNS.read}](https://example.invalid/claims/R1 "inv:R1 (read)")`) && r.out.result.output.startsWith("# An invented piece"), "compile markdown: the same paper renders as Markdown sign links");
+  execFileSync("mkdir", ["-p", join(ep, "exports")]);
+  writeFileSync(join(ep, "exports", "plain.json"), JSON.stringify({ export: 1, name: "plain", format: "markdown", signs: { read: "(R)" }, claim: " <{sign}:{id}>", fixed: "\"{text}\"", unresolved: "??", key: null, disclosure: null }));
+  r = ecli(["compile", "--actor", "author", "--export", "plain", "--clones", `inv=${ek}`]);
+  ok(r.code === 0 && r.out.result.output.includes("more <(R):R1> <" + SIGNS.secondary + ":S1>.") && !r.out.result.output.includes("Claims in this piece"), "compile: a paper's own profile in exports/ sets its signs and templates and can drop the key");
+  r = ecli(["export", "list", "--actor", "author"]);
+  ok(r.code === 0 && ["markdown", "substack", "plain"].every((n) => r.out.result.some((x) => x.name === n && x.ok)), "export list: built-in profiles and the paper's own, each checked");
+  writeFileSync(join(ep, "exports", "broken.json"), JSON.stringify({ export: 1, name: "broken", format: "pdf", claim: "{nope}", fixed: "{text}", unresolved: "?" }));
+  r = ecli(["export", "check", "--actor", "author", "--export", "broken"]);
+  ok(r.code === 1 && r.out.result.errors.some((x) => /format/.test(x)) && r.out.result.errors.some((x) => /\{nope\}/.test(x)), "export check: a bad format and an unknown template field are named");
+  r = ecli(["compile", "--actor", "author", "--export", "broken", "--clones", `inv=${ek}`]);
+  ok(r.code === 1 && !existsSync(join(ep, "out.html")), "compile: an invalid profile is refused before anything is written");
+  r = ecli(["compile", "--actor", "model", "--export", "substack", "--clones", `inv=${ek}`]);
+  ok(r.code === 1 && /denied/.test(r.out.error), "compile: under an empty table a model cannot compile");
+  r = ecli(["compile", "--actor", "author", "--export", "substack"]);
+  ok(r.code === 2, "compile: --clones is required, since marks and text are read at the pin");
+  ok(JSON.stringify(scalarFields("  - id: A\n    terminals: [\"a, b\", 'c''d', e]\n    claim: >\n      folded\n      text\n")) === JSON.stringify({ id: "A", terminals: ["a, b", "c'd", "e"], claim: "folded text" }), "scalarFields: flow lists split outside quotes, and folded scalars join");
+  ok(markOf({ register: "evidence", terminals: ["missing: X (read, 2026)"] }, null) === "read" && markOf({ register: "evidence", terminals: ["missing: X"] }, null) === "secondary", "markOf: an unmarked missing source reads as owed (secondary); one marked read does not");
+  ok(checkProfile(JSON.parse(readFileSync(join(ROOT, "trellising", "exports", "substack.json"), "utf8"))).length === 0 && checkProfile(JSON.parse(readFileSync(join(ROOT, "trellising", "exports", "markdown.json"), "utf8"))).length === 0, "exports: the built-in profiles pass their own check");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

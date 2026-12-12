@@ -14,7 +14,7 @@ export const FUNCTIONS = [
   "claim.select", "claim.order", "claim.role", "section.add", "section.move",
   "link.add", "link.remove", "link.confirm", "link.audit",
   "flag.list", "flag.clear", "view.set", "lens.set",
-  "prose.write", "prose.classify", "compile", "disclose", "permissions.set",
+  "prose.write", "prose.classify", "compile", "export.list", "export.check", "disclose", "permissions.set",
 ];
 export const ACTORS = ["author", "collaborator", "model"];
 export const CELLS = ["allow", "allow-with-reason", "deny"];

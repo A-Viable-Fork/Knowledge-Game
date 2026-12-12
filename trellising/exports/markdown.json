@@ -1,0 +1,12 @@
+{
+  "export": 1,
+  "name": "markdown",
+  "about": "Plain Markdown: each claim reference becomes its sign as a Markdown link to the claim's page, with a claim key and a disclosure of fixed statements at the end.",
+  "format": "markdown",
+  "claim": " [{sign}]({url} \"{ref} ({mark})\")",
+  "fixed": "{text}",
+  "unresolved": "[unresolved {ref}]",
+  "section": "## {title}",
+  "key": { "title": "Claims in this piece", "legend": true, "item": "{sign} [{ref}]({url}): {text}" },
+  "disclosure": { "title": "Fixed statements", "item": "{ref} (source: {source}): “{text}”" }
+}

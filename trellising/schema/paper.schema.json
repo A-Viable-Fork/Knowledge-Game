@@ -29,7 +29,8 @@
           "pin": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
           "entry": { "type": "string", "minLength": 1 },
           "shape": { "enum": ["single", "bottom-up", "top-down"] },
-          "bank": { "type": "string", "minLength": 1, "description": "phrasing bank inside the kernel; phrasing/bank.yaml when absent" }
+          "bank": { "type": "string", "minLength": 1, "description": "phrasing bank inside the kernel; phrasing/bank.yaml when absent" },
+          "site": { "type": "string", "pattern": "^https://\\S*\\{id\\}\\S*$", "description": "claim page template; exports replace {id} with the claim id, and fall back to the claim's line on GitHub at the pin" }
         }
       }
     },

@@ -799,6 +799,15 @@ clearing by confirm or removal, removal leaving prose unchanged, and tokens renu
 inserted ahead of them. Permission changes are journaled, each line chained by hash to the one before;
 the chain is unsigned here. No interface exists yet.
 
+Exports (added 2026-12-12): `compile` renders the manuscript through an export profile, a JSON file
+with templates for claim references, fixed statements, a claim key and a disclosure; `substack` and
+`markdown` are built in and a paper adds its own under `exports/`. The check shows each of the five
+marks derived at the pin and drawn as its sign, a reference linked to the kernel's claim page, a fixed
+statement placed verbatim and disclosed with its source, an unresolved reference left visible, no sign
+written to paper.yaml, a paper profile replacing signs and templates, a bad profile named and refused,
+and a model refused under an empty table. The claim field reader matched PyYAML on all four live files
+(read 2026-12-12). Whether a pasted page keeps its links and signs in the Substack editor is unchecked.
+
 ## Specified, not built
 
 Everything else in this repository is specified and not yet built, named here so the scope is
