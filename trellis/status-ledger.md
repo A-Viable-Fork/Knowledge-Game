@@ -774,6 +774,20 @@ container renders with Mesa lavapipe, which shows layout and not speed. The kern
 defines a claim and link shape outside `vendor/kernel/schema/`, which G0-2 forbids; that conflict
 awaits a ruling and is named in `native/README.md`.
 
+## Trellising's formats and command line (`trellising/`), as of 2026-12-12
+
+`trellising/` holds the first stage of Trellising, the writing desk: the paper bank schema
+(`trellising/schema/paper.schema.json`, draft, following the epistack inbound proposal TF-1 to TF-4)
+and a command line whose every command prints one JSON object and passes the paper's permission
+table first (`paper init`, `kernel add`, `pack make`). What `build/check-trellising.mjs` enforces:
+the YAML subset round-trips and refuses what it cannot read; the schema and the validator agree on
+fields, shapes, joins, cells and actors, and store no glyph; a paper starts with an empty table; under
+an empty table the author can run every command and a model none (a provisional reading, SK-33); a
+set cell wins, `allow-with-reason` refuses without a reason; a pack joins by federation unless told
+otherwise and compose needs a host; an unknown flag or field is refused; every run against a paper
+is one log line with its actor, outcome and table hash. No interface exists yet, and no command
+reads a kernel's claims: resolving claim references is the next command set.
+
 ## Specified, not built
 
 Everything else in this repository is specified and not yet built, named here so the scope is

@@ -1,0 +1,110 @@
+// Role: the Trellising oracle. Drives trellising/cli.mjs end to end in a temporary paper, the way an
+//   agent or a person would, and checks the permission table, the JSON contract, the YAML subset and
+//   the agreement between trellising/lib/paper.mjs and trellising/schema/paper.schema.json.
+// Contract: `node build/check-trellising.mjs` exits non-zero naming each failed property.
+// Invariant: runs offline in a fresh temporary directory it removes afterwards; reads no file of a
+//   real paper and calls git only for the local pin check against this repository itself.
+"use strict";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { emit, parse } from "../trellising/lib/yaml-subset.mjs";
+import { FUNCTIONS, ACTORS, CELLS, decide, tableHash } from "../trellising/lib/permissions.mjs";
+import { REQUIRED, SHAPES, JOINS, validate } from "../trellising/lib/paper.mjs";
+import { COMMANDS } from "../trellising/cli.mjs";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const CLI = join(ROOT, "trellising", "cli.mjs");
+let fails = 0;
+const ok = (c, m) => { console.log(`${c ? "  ok  " : " FAIL "} ${m}`); if (!c) fails++; };
+const H = "=".repeat(80);
+console.log(H); console.log("CHECK-TRELLISING: one command set, gated by the paper's permission table"); console.log(H);
+
+// ---- the YAML subset ----
+const sample = { a: "x: y # not a comment", b: [1, -2.5, true, null, "", "- dash"], c: { d: [], e: {}, f: [{ g: "h", i: ["j"] }, {}] }, "odd key": "\"quoted\"\n" };
+ok(JSON.stringify(parse(emit(sample))) === JSON.stringify(sample), "yaml-subset: parse(emit(v)) round-trips strings, numbers, booleans, null, empty forms and nested lists of maps");
+ok(JSON.stringify(parse("k: plain words # trailing\nl:\n- a\n- b\n")) === JSON.stringify({ k: "plain words", l: ["a", "b"] }), "yaml-subset: hand-written plain words and comments parse");
+const refuses = (t) => { try { parse(t); return false; } catch { return true; } };
+ok(refuses("a: &x 1\n") && refuses("a:\n\t- b\n") && refuses("a: |\n  text\n") && refuses("a: 1\na: 2\n") && refuses("a: [1, 2]\n"), "yaml-subset: anchors, tabs, block scalars, duplicate keys and flow lists are refused");
+
+// ---- the schema and the validator agree ----
+const schema = JSON.parse(readFileSync(join(ROOT, "trellising", "schema", "paper.schema.json"), "utf8"));
+ok(JSON.stringify([...schema.required].sort()) === JSON.stringify([...REQUIRED].sort()), "schema: required fields match paper.mjs REQUIRED");
+ok(JSON.stringify(schema.properties.kernels.items.properties.shape.enum) === JSON.stringify(SHAPES), "schema: kernel shapes match paper.mjs SHAPES");
+ok(JSON.stringify(schema.properties.packs.items.properties.join.enum) === JSON.stringify(JOINS), "schema: pack joins match paper.mjs JOINS");
+const cellsSchema = schema.properties.permissions.properties.cells.additionalProperties;
+ok(JSON.stringify(cellsSchema.additionalProperties.enum) === JSON.stringify(CELLS) && JSON.stringify(cellsSchema.propertyNames.enum) === JSON.stringify(ACTORS), "schema: permission cells and actors match permissions.mjs");
+ok(!JSON.stringify(schema).includes("\"glyph\""), "schema: no glyph field is stored (SK-31: derived from gate result and mark)");
+
+// ---- the command table ----
+ok(Object.keys(COMMANDS).every((c) => FUNCTIONS.includes(c)), "commands: every CLI command is a function the permission table governs");
+
+// ---- the empty table: no preset ----
+ok(decide({ cells: {} }, "prose.write", "author").allowed && !decide({ cells: {} }, "prose.write", "model").allowed && !decide({ cells: {} }, "kernel.add", "collaborator").allowed, "permissions: an empty table lets the author do everything and no one else (provisional reading (a), SK-33)");
+ok(!decide({ cells: { "prose.write": { author: "deny" } } }, "prose.write", "author").allowed, "permissions: a set cell wins over the empty-cell reading, the author included");
+ok(tableHash({ actors: ["a"], cells: { x: { y: "z" } } }) === tableHash({ cells: { x: { y: "z" } }, actors: ["a"] }), "permissions: the table hash ignores key order");
+
+// ---- end to end through the CLI ----
+const dir = mkdtempSync(join(tmpdir(), "trellising-check-"));
+const paper = join(dir, "paper");
+const cli = (args, env = {}) => {
+  try {
+    const out = execFileSync(process.execPath, [CLI, ...args, "--paper", paper], { encoding: "utf8", env: { ...process.env, TRELLISING_ACTOR: "", ...env } });
+    return { code: 0, out: JSON.parse(out) };
+  } catch (e) {
+    let out = null;
+    try { out = JSON.parse(e.stdout); } catch { /* not JSON: the check below fails */ }
+    return { code: e.status, out };
+  }
+};
+const head = execFileSync("git", ["-C", ROOT, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+try {
+  let r = cli(["paper", "init", "--actor", "model", "--id", "demo", "--title", "Invented paper"]);
+  ok(r.code === 1 && r.out && r.out.ok === false && /denied/.test(r.out.error) && !existsSync(join(paper, "paper.yaml")), "cli: a model cannot start a paper under an empty table, and nothing is written");
+  r = cli(["paper", "init", "--id", "demo", "--title", "Invented paper"]);
+  ok(r.code === 2 && r.out && /--actor is required/.test(r.out.error), "cli: the actor is always named; there is no default actor");
+  r = cli(["paper", "init", "--actor", "author", "--id", "demo", "--title", "Invented paper"]);
+  ok(r.code === 0 && r.out.ok && r.out.result.permissions === "empty: no preset", "cli: the author starts a paper with an empty permission table");
+  const p0 = parse(readFileSync(join(paper, "paper.yaml"), "utf8"));
+  ok(validate(p0).length === 0 && Object.keys(p0.permissions.cells).length === 0, "paper.yaml: valid on init, with no cells set");
+  r = cli(["kernel", "add", "--actor", "author", "--name", "kg", "--repo", "A-Viable-Fork/Knowledge-Game", "--pin", head, "--entry", "README.md", "--clone", ROOT]);
+  ok(r.code === 0 && r.out.result.pin_verified === true, "cli: kernel add checks the pin and entry against a local clone");
+  r = cli(["kernel", "add", "--actor", "author", "--name", "bad", "--repo", "A-Viable-Fork/Knowledge-Game", "--pin", head, "--entry", "no-such-file.yaml", "--clone", ROOT]);
+  ok(r.code === 1 && /does not exist/.test(r.out.error), "cli: kernel add refuses an entry the pin does not hold");
+  r = cli(["kernel", "add", "--actor", "model", "--json", JSON.stringify({ name: "other", repo: "o/r", pin: "a".repeat(40) })]);
+  ok(r.code === 1 && /denied/.test(r.out.error), "cli: a model is denied kernel add until a cell opens");
+  // the author opens one cell for models, by hand-editing the table (permissions.set is a later command)
+  const p1 = parse(readFileSync(join(paper, "paper.yaml"), "utf8"));
+  p1.permissions.cells["kernel.add"] = { model: "allow-with-reason" };
+  writeFileSync(join(paper, "paper.yaml"), emit(p1));
+  r = cli(["kernel", "add", "--actor", "model", "--actor-id", "agent-1", "--json", JSON.stringify({ name: "other", repo: "o/r", pin: "a".repeat(40) })]);
+  ok(r.code === 1 && /needs --reason/.test(r.out.error), "cli: allow-with-reason refuses without a reason");
+  r = cli(["kernel", "add", "--actor", "model", "--actor-id", "agent-1", "--reason", "the paper cites it", "--json", JSON.stringify({ name: "other", repo: "o/r", pin: "a".repeat(40) })]);
+  ok(r.code === 0 && r.out.permission.cell === "allow-with-reason" && r.out.permission.rule === "table", "cli: the same command through JSON succeeds for a model once the table allows it, with a reason");
+  r = cli(["pack", "make", "--actor", "author", "--id", "both", "--members", "kg,other", "--out", join(dir, "pack.yaml")]);
+  ok(r.code === 0 && r.out.result.pack.join === "federation" && parse(readFileSync(join(dir, "pack.yaml"), "utf8")).kernel_pack.kernels.length === 2, "cli: pack make joins by federation by default and exports a reusable pack");
+  r = cli(["pack", "make", "--actor", "author", "--id", "c", "--members", "kg,other", "--join", "compose"]);
+  ok(r.code === 1 && /host/.test(r.out.error), "cli: compose needs a host, since every other member floors to ungraded");
+  r = cli(["pack", "make", "--actor", "author", "--id", "c", "--members", "kg,nope"]);
+  ok(r.code === 1 && /no kernel named nope/.test(r.out.error), "cli: a pack names only kernels already in the paper");
+  r = cli(["pack", "make", "--actor", "author", "--id", "c", "--members", "kg", "--colour", "red"]);
+  ok(r.code === 2 && /takes no --colour/.test(r.out.error), "cli: an unknown flag is a usage error, never ignored");
+  const before = readFileSync(join(paper, "paper.yaml"), "utf8");
+  writeFileSync(join(paper, "paper.yaml"), before.replace("trellising: 1", "trellising: 1\nglyph: \"read\""));
+  r = cli(["pack", "make", "--actor", "author", "--id", "d", "--members", "kg"]);
+  ok(r.code === 1 && /unknown field glyph/.test(r.out.error), "cli: a paper.yaml with an unknown field is refused, not rewritten");
+  writeFileSync(join(paper, "paper.yaml"), before);
+  r = cli(["commands"]);
+  ok(r.code === 0 && r.out.ok && Object.keys(r.out.result).length === Object.keys(COMMANDS).length, "cli: commands lists the command set as JSON for agents");
+  const log = readFileSync(join(paper, "trellising.log.ndjson"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  ok(log.length === 11 && log.every((e) => e.command && e.actor && e.outcome && /^[0-9a-f]{64}$/.test(e.table)), "log: every command run against an existing paper is one line with its actor, outcome and table hash");
+  ok(log.filter((e) => e.outcome === "done" && e.actor.class === "model").length === 1 && log.some((e) => e.reason === "the paper cites it"), "log: the model's one allowed action carries its reason");
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+
+console.log(H);
+console.log(fails ? `CHECK-TRELLISING: ${fails} failure(s)` : "CHECK-TRELLISING: PASS");
+process.exit(fails ? 1 : 0);

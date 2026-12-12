@@ -1,0 +1,118 @@
+// Role: the paper bank (paper.yaml) as data: a new paper, adding a kernel at a pin, making a kernel
+//   pack, and validating the whole against trellising/schema/paper.schema.json's rules.
+// Contract: newPaper, addKernel, makePack each take a paper and arguments and return a new paper or
+//   throw an Error whose message says what to fix; validate(paper) returns a list of problems,
+//   empty when the paper is well formed. Pure: no file, clock or network access.
+// Invariant: the paper holds references, order and roles only. Claim text stays in the kernels at
+//   their pins; no claim or link shape is defined here (Knowledge-Game G0-2).
+"use strict";
+import { ACTORS, CELLS, FUNCTIONS } from "./permissions.mjs";
+
+export const FORMAT_VERSION = 1;
+export const SHAPES = ["single", "bottom-up", "top-down"];
+export const JOINS = ["federation", "compose", "composite"];
+const NAME = /^[a-z][a-z0-9-]{0,31}$/;
+const ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const PIN = /^[0-9a-f]{40}$/;
+const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+const clone = (v) => JSON.parse(JSON.stringify(v));
+const need = (cond, msg) => { if (!cond) throw new Error(msg); };
+
+export function newPaper({ id, title }) {
+  need(typeof id === "string" && ID.test(id), `id must match ${ID} (lowercase, digits, . _ -)`);
+  need(typeof title === "string" && title.trim() !== "", "title is required");
+  return {
+    trellising: FORMAT_VERSION,
+    paper: { id, title },
+    kernels: [],
+    packs: [],
+    document: { document_id: id, title, parts: [] },
+    fixed: [],
+    excluded: [],
+    permissions: { actors: [...ACTORS], cells: {} },
+    ledger: "links.ndjson",
+  };
+}
+
+export function addKernel(paper, { name, repo, pin, entry = "claims/claims.yaml", shape = "single" }) {
+  need(typeof name === "string" && NAME.test(name), `name must match ${NAME}; it becomes the namespace, as race in race:QN6`);
+  need(typeof repo === "string" && REPO.test(repo), "repo must be owner/name");
+  need(typeof pin === "string" && PIN.test(pin), "pin must be a full 40-character commit hash");
+  need(typeof entry === "string" && entry !== "" && !entry.startsWith("/") && !entry.split("/").includes(".."), "entry must be a path inside the kernel repository");
+  need(SHAPES.includes(shape), `shape must be one of ${SHAPES.join(", ")}`);
+  need(!paper.kernels.some((k) => k.name === name), `a kernel named ${name} is already in this paper`);
+  const next = clone(paper);
+  next.kernels.push({ name, repo, pin, entry, shape });
+  return next;
+}
+
+export function makePack(paper, { id, members, join = "federation", host, schema }) {
+  need(typeof id === "string" && ID.test(id), `pack id must match ${ID}`);
+  need(Array.isArray(members) && members.length > 0, "members must name at least one kernel");
+  need(new Set(members).size === members.length, "members must not repeat");
+  for (const m of members) need(paper.kernels.some((k) => k.name === m), `no kernel named ${m}; add it first with kernel add`);
+  need(JOINS.includes(join), `join must be one of ${JOINS.join(", ")}`);
+  need(!paper.packs.some((p) => p.id === id), `a pack named ${id} is already in this paper`);
+  const pack = { id, members: [...members], join };
+  if (join === "compose") {
+    need(typeof host === "string" && members.includes(host), "compose needs --host, one of the members; every other member floors to ungraded");
+    pack.host = host;
+  } else need(host === undefined, "only compose takes a host");
+  if (join === "composite") {
+    need(typeof schema === "string" && schema !== "", "composite needs --schema, the shared schema its members are regions of");
+    pack.schema = schema;
+  } else need(schema === undefined, "only composite takes a schema");
+  const next = clone(paper);
+  next.packs.push(pack);
+  return next;
+}
+
+// ---- validation, mirroring paper.schema.json; build/check-trellising.mjs checks the two agree ----
+
+export const REQUIRED = ["trellising", "paper", "kernels", "packs", "document", "fixed", "excluded", "permissions", "ledger"];
+
+export function validate(p) {
+  const errs = [];
+  const err = (m) => errs.push(m);
+  if (p === null || typeof p !== "object" || Array.isArray(p)) return ["paper.yaml must hold a map"];
+  for (const k of REQUIRED) if (!(k in p)) err(`missing ${k}`);
+  for (const k of Object.keys(p)) if (!REQUIRED.includes(k)) err(`unknown field ${k}`);
+  if (errs.length) return errs;
+  if (p.trellising !== FORMAT_VERSION) err(`trellising must be ${FORMAT_VERSION}`);
+  if (!p.paper || !ID.test(p.paper.id || "") || typeof p.paper.title !== "string") err("paper needs an id and a title");
+  const names = new Set();
+  if (!Array.isArray(p.kernels)) err("kernels must be a list");
+  else p.kernels.forEach((k, i) => {
+    if (!k || !NAME.test(k.name || "")) err(`kernels[${i}].name is invalid`);
+    else if (names.has(k.name)) err(`kernels[${i}].name ${k.name} repeats`);
+    else names.add(k.name);
+    if (!REPO.test((k && k.repo) || "")) err(`kernels[${i}].repo is invalid`);
+    if (!PIN.test((k && k.pin) || "")) err(`kernels[${i}].pin is not a full commit hash`);
+    if (!k || typeof k.entry !== "string") err(`kernels[${i}].entry is missing`);
+    if (!k || !SHAPES.includes(k.shape)) err(`kernels[${i}].shape is invalid`);
+  });
+  if (!Array.isArray(p.packs)) err("packs must be a list");
+  else p.packs.forEach((pk, i) => {
+    if (!pk || !ID.test(pk.id || "")) err(`packs[${i}].id is invalid`);
+    if (!pk || !Array.isArray(pk.members) || pk.members.length === 0) err(`packs[${i}].members is empty`);
+    else for (const m of pk.members) if (!names.has(m)) err(`packs[${i}] names unknown kernel ${m}`);
+    if (!pk || !JOINS.includes(pk.join)) err(`packs[${i}].join is invalid`);
+    else if (pk.join === "compose" && !(pk.members || []).includes(pk.host)) err(`packs[${i}] composes with no member as host`);
+    else if (pk.join === "composite" && typeof pk.schema !== "string") err(`packs[${i}] is a composite with no schema`);
+  });
+  const d = p.document;
+  if (!d || typeof d.document_id !== "string" || typeof d.title !== "string" || !Array.isArray(d.parts)) err("document needs document_id, title and parts");
+  for (const k of ["fixed", "excluded"]) if (!Array.isArray(p[k])) err(`${k} must be a list`);
+  const perm = p.permissions;
+  if (!perm || !Array.isArray(perm.actors) || typeof perm.cells !== "object" || perm.cells === null) err("permissions needs actors and cells");
+  else for (const [fn, row] of Object.entries(perm.cells)) {
+    if (!FUNCTIONS.includes(fn)) err(`permissions.cells names unknown function ${fn}`);
+    for (const [actor, cell] of Object.entries(row || {})) {
+      if (!ACTORS.includes(actor)) err(`permissions.cells.${fn} names unknown actor ${actor}`);
+      if (!CELLS.includes(cell)) err(`permissions.cells.${fn}.${actor} is ${cell}, not one of ${CELLS.join(", ")}`);
+    }
+  }
+  if (typeof p.ledger !== "string") err("ledger must be a path");
+  return errs;
+}
