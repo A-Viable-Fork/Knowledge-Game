@@ -8,23 +8,90 @@
 use crate::input::{fly, go_to_claim, open};
 use crate::state::*;
 use atlas_core::kernel::Glyph;
+use atlas_core::state::{claim_state, glyph_state};
+use atlas_theme::{Colour, Shape, StarInput, StateName, Theme};
 use atlas_core::world::ClaimKey;
 use atlas_core::zoom;
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 
-const RULE: egui::Color32 = egui::Color32::from_rgb(0x26, 0x30, 0x5c);
-const PANEL: egui::Color32 = egui::Color32::from_rgba_premultiplied(14, 21, 46, 238);
-
-fn c32(h: u32) -> egui::Color32 {
-    egui::Color32::from_rgb((h >> 16) as u8, (h >> 8) as u8, h as u8)
+fn c32(c: Colour) -> egui::Color32 {
+    let [r, g, b] = c.u8();
+    egui::Color32::from_rgb(r, g, b)
 }
 
-fn frame() -> egui::Frame {
-    egui::Frame::new().fill(PANEL).stroke(egui::Stroke::new(1.0, RULE)).corner_radius(10).inner_margin(12)
+fn pre(c: [u8; 4]) -> egui::Color32 {
+    egui::Color32::from_rgba_premultiplied(c[0], c[1], c[2], c[3])
 }
 
-pub fn setup_fonts(mut contexts: EguiContexts, mut done: Local<bool>) {
+/// The panel colours, from the sky theme (the user's default).
+#[derive(Clone, Copy)]
+struct Pal {
+    ink: Colour,
+    muted: Colour,
+    summary: Colour,
+    weak: Colour,
+    error: Colour,
+    accent: Colour,
+    on_accent: Colour,
+    rule: egui::Color32,
+    panel: egui::Color32,
+}
+
+impl Pal {
+    fn of(t: &Theme) -> Pal {
+        Pal {
+            ink: t.text.ink,
+            muted: t.text.muted,
+            summary: t.text.summary,
+            weak: t.edges.weak,
+            error: t.states.killed.color,
+            accent: t.panel.accent,
+            on_accent: t.panel.on_accent,
+            rule: c32(t.panel.rule),
+            panel: pre(t.panel.fill),
+        }
+    }
+}
+
+/// A star's state drawn small, in the shape its theme gives it, so the card never tells two states
+/// apart by colour alone.
+fn dot(p: &egui::Painter, c: egui::Pos2, shape: Shape, colour: egui::Color32) {
+    let st = egui::Stroke::new(1.6, colour);
+    match shape {
+        Shape::Disc => {
+            p.circle_filled(c, 4.5, colour);
+        }
+        Shape::Ring => {
+            p.circle_stroke(c, 4.0, st);
+        }
+        Shape::OuterRing => {
+            p.circle_stroke(c, 5.0, egui::Stroke::new(1.0, colour));
+        }
+        Shape::HalfDisc => {
+            p.circle_stroke(c, 4.0, st);
+            let pts: Vec<egui::Pos2> = (0..=12).map(|i| {
+                let a = std::f32::consts::FRAC_PI_2 + i as f32 / 12.0 * std::f32::consts::PI;
+                c + egui::vec2(a.cos(), a.sin()) * 4.5
+            }).collect();
+            p.add(egui::Shape::convex_polygon(pts, colour, egui::Stroke::NONE));
+        }
+        Shape::Cross => {
+            p.line_segment([c + egui::vec2(-3.5, -3.5), c + egui::vec2(3.5, 3.5)], egui::Stroke::new(2.0, colour));
+            p.line_segment([c + egui::vec2(-3.5, 3.5), c + egui::vec2(3.5, -3.5)], egui::Stroke::new(2.0, colour));
+        }
+        Shape::Diamond => {
+            let pts = vec![c + egui::vec2(0.0, -4.5), c + egui::vec2(4.5, 0.0), c + egui::vec2(0.0, 4.5), c + egui::vec2(-4.5, 0.0)];
+            p.add(egui::Shape::closed_line(pts, st));
+        }
+    }
+}
+
+fn frame(p: Pal) -> egui::Frame {
+    egui::Frame::new().fill(p.panel).stroke(egui::Stroke::new(1.0, p.rule)).corner_radius(10).inner_margin(12)
+}
+
+pub fn setup_fonts(mut contexts: EguiContexts, themes: Res<Themes>, mut done: Local<bool>) {
     if *done {
         return;
     }
@@ -36,14 +103,15 @@ pub fn setup_fonts(mut contexts: EguiContexts, mut done: Local<bool>) {
     ));
     let mut v = egui::Visuals::dark();
     // Text colour through the widget strokes, so a RichText colour (the ladder's dark label) wins.
-    v.widgets.noninteractive.fg_stroke.color = c32(INK);
-    v.widgets.inactive.fg_stroke.color = c32(INK);
-    v.panel_fill = PANEL;
-    v.window_fill = PANEL;
-    // A selected chip keeps light text on a deep blue fill, readable against INK.
-    v.selection.bg_fill = egui::Color32::from_rgb(38, 62, 140);
-    v.selection.stroke = egui::Stroke::new(1.0, c32(INK));
-    v.widgets.inactive.weak_bg_fill = egui::Color32::from_rgba_premultiplied(20, 28, 60, 230);
+    let t = &themes.sky;
+    v.widgets.noninteractive.fg_stroke.color = c32(t.text.ink);
+    v.widgets.inactive.fg_stroke.color = c32(t.text.ink);
+    v.panel_fill = pre(t.panel.fill);
+    v.window_fill = pre(t.panel.fill);
+    // A selected chip keeps light text on a deep blue fill, readable against the ink colour.
+    v.selection.bg_fill = c32(t.panel.selection);
+    v.selection.stroke = egui::Stroke::new(1.0, c32(t.text.ink));
+    v.widgets.inactive.weak_bg_fill = pre(t.panel.chip);
     ctx.set_visuals(v);
     // panels open and close at once; a bottom-anchored area that animates its height draws a stale copy
     ctx.all_styles_mut(|s| s.animation_time = 0.0);
@@ -54,6 +122,7 @@ pub fn setup_fonts(mut contexts: EguiContexts, mut done: Local<bool>) {
 pub fn panels(
     mut contexts: EguiContexts,
     mut atlas: ResMut<AtlasRes>,
+    themes: Res<Themes>,
     mut ui_state: ResMut<Ui>,
     mut cam: ResMut<Cam>,
     mut flight: ResMut<Flight>,
@@ -63,6 +132,8 @@ pub fn panels(
     let Ok(ctx) = contexts.ctx_mut() else { return };
     let ctx = ctx.clone();
     let u = &mut *ui_state;
+    let pal = Pal::of(&themes.sky);
+    let state_col = |gi: usize, g: Glyph| themes.of(gi).style(StateName::of(glyph_state(g))).color;
 
     // which galaxy the lens panel edits
     let (vx, vy) = (cam.x, cam.y);
@@ -92,7 +163,7 @@ pub fn panels(
         } else {
             format!("Public snapshot \u{b7} {} essays \u{b7} {claims} claims", live.len())
         };
-        ui.label(egui::RichText::new(snap).size(13.0).color(c32(MUTED)));
+        ui.label(egui::RichText::new(snap).size(13.0).color(c32(pal.muted)));
         ui.horizontal(|ui| {
             if ui.selectable_label(!u.os, "Public").clicked() {
                 u.os = false;
@@ -108,13 +179,13 @@ pub fn panels(
             }
         }
         ui.add_space(6.0);
-        frame().show(ui, |ui| {
+        frame(pal).show(ui, |ui| {
             ui.set_width(LEFT_W - 46.0);
             egui::CollapsingHeader::new("Lenses: each galaxy filtered on its own").default_open(true).show(ui, |ui| {
                 for gi in live.clone() {
                     let cur = u.current == Some(gi);
                     let title = atlas.0.galaxies[gi].kernel.document.title.clone();
-                    let t = egui::RichText::new(&title).size(13.0).strong().color(if cur { c32(0x7ff0e6) } else { c32(INK) });
+                    let t = egui::RichText::new(&title).size(13.0).strong().color(if cur { c32(pal.accent) } else { c32(pal.ink) });
                     if ui.add(egui::Label::new(t).sense(egui::Sense::click())).clicked() {
                         go = Some(view_for(&atlas.0, gi, 0, 1, &vp, u.card_open));
                     }
@@ -122,12 +193,12 @@ pub fn panels(
                     if cur {
                         ui.horizontal_wrapped(|ui| {
                             for g in [Glyph::Read, Glyph::Secondary, Glyph::Conjecture] {
-                                chip(ui, lens.glyph_mut(g), g.name(), glyph_hex(g));
+                                chip(ui, pal, lens.glyph_mut(g), g.name(), state_col(gi, g));
                             }
-                            chip(ui, &mut lens.weak_only, "weakest links", INK);
+                            chip(ui, pal, &mut lens.weak_only, "weakest links", pal.ink);
                             if u.os {
-                                chip(ui, &mut lens.killed, "killed", glyph_hex(Glyph::Killed));
-                                chip(ui, &mut lens.held_only, "held only", HELD);
+                                chip(ui, pal, &mut lens.killed, "killed", state_col(gi, Glyph::Killed));
+                                chip(ui, pal, &mut lens.held_only, "held only", themes.of(gi).states.held.color);
                             }
                         });
                     } else {
@@ -139,12 +210,12 @@ pub fn panels(
                             on.push("held only");
                         }
                         let s = if on.is_empty() { "everything hidden".to_string() } else { on.join(" \u{b7} ") };
-                        ui.label(egui::RichText::new(s).size(12.0).color(c32(MUTED)));
+                        ui.label(egui::RichText::new(s).size(12.0).color(c32(pal.muted)));
                     }
                     ui.add_space(4.0);
                 }
                 if u.current.is_none() {
-                    ui.label(egui::RichText::new("Zoom into a galaxy to change its lens. Each keeps its own.").size(12.0).color(c32(MUTED)));
+                    ui.label(egui::RichText::new("Zoom into a galaxy to change its lens. Each keeps its own.").size(12.0).color(c32(pal.muted)));
                 }
             });
         });
@@ -155,8 +226,8 @@ pub fn panels(
         let d = zoom::depth(cam.k);
         for (i, name) in ["Galaxies", "Parts", "Summary", "Text", "Claims"].iter().enumerate() {
             let t = egui::RichText::new(*name).size(13.0).strong();
-            let b = egui::Button::new(if i == d { t.color(c32(0x070b1c)) } else { t.color(c32(MUTED)) })
-                .fill(if i == d { c32(0x7ff0e6) } else { PANEL })
+            let b = egui::Button::new(if i == d { t.color(c32(pal.on_accent)) } else { t.color(c32(pal.muted)) })
+                .fill(if i == d { c32(pal.accent) } else { pal.panel })
                 .min_size(egui::vec2(96.0, 26.0));
             if ui.add(b).clicked() {
                 go = Some(if i == 0 {
@@ -179,12 +250,12 @@ pub fn panels(
         let c = a.claim(key);
         let g = &a.galaxies[key.galaxy];
         egui::Area::new(egui::Id::new("card")).anchor(egui::Align2::RIGHT_TOP, [-16.0, 170.0]).show(&ctx, |ui| {
-            frame().show(ui, |ui| {
+            frame(pal).show(ui, |ui| {
                 ui.set_width(CARD_W - 26.0);
                 egui::ScrollArea::vertical().max_height((vp.h - 220.0).max(120.0)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         if u.arrived {
-                            ui.label(egui::RichText::new("Arrived from a link").size(12.0).color(c32(MUTED)));
+                            ui.label(egui::RichText::new("Arrived from a link").size(12.0).color(c32(pal.muted)));
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.small_button("\u{d7}").on_hover_text("Close (Esc)").clicked() {
@@ -194,28 +265,28 @@ pub fn panels(
                         });
                     });
                     ui.horizontal_wrapped(|ui| {
-                        meta(ui, "Kind", c.kind.name(), INK);
-                        meta(ui, "Mark", c.mark.name(), INK);
-                        meta(ui, "Glyph", c.glyph.name(), glyph_hex(c.glyph));
-                        meta(ui, "id", &c.id, INK);
+                        meta(ui, pal, "Kind", c.kind.name(), pal.ink);
+                        meta(ui, pal, "Mark", c.mark.name(), pal.ink);
+                        meta(ui, pal, "Glyph", c.glyph.name(), state_col(key.galaxy, c.glyph));
+                        meta(ui, pal, "id", &c.id, pal.ink);
                     });
                     let part = a.part_of(key).map(|p| g.kernel.parts[p].title.clone()).unwrap_or_default();
-                    ui.label(egui::RichText::new(format!("{} \u{203a} {}", g.kernel.document.title, part)).size(12.0).color(c32(MUTED)));
+                    ui.label(egui::RichText::new(format!("{} \u{203a} {}", g.kernel.document.title, part)).size(12.0).color(c32(pal.muted)));
                     ui.add_space(4.0);
                     ui.label(egui::RichText::new(&c.text).size(19.0).strong());
                     if c.weak {
-                        ui.label(egui::RichText::new("Weakest link").size(12.0).color(c32(0xf5c76a)));
+                        ui.label(egui::RichText::new("Weakest link").size(12.0).color(c32(pal.weak)));
                     }
                     ui.add_space(4.0);
-                    section(ui, "Receipt");
+                    section(ui, pal, "Receipt");
                     match &c.receipt {
                         Some(r) => {
                             let short: String = r.commit.chars().take(7).collect();
                             ui.label(egui::RichText::new(format!("{}@{short}", r.path)).size(13.0).monospace());
-                            ui.label(egui::RichText::new(format!("\u{201c}{}\u{201d}", r.quote)).size(13.0).italics().color(c32(SUMMARY)));
+                            ui.label(egui::RichText::new(format!("\u{201c}{}\u{201d}", r.quote)).size(13.0).italics().color(c32(pal.summary)));
                         }
                         None => {
-                            ui.label(egui::RichText::new("None recorded").size(13.0).color(c32(MUTED)));
+                            ui.label(egui::RichText::new("None recorded").size(13.0).color(c32(pal.muted)));
                         }
                     }
                     let lists: [(&str, Vec<ClaimKey>); 4] = [
@@ -225,10 +296,10 @@ pub fn panels(
                         ("Consists of", a.subclaims(key)),
                     ];
                     for (title, keys) in lists {
-                        section(ui, title);
+                        section(ui, pal, title);
                         let shown: Vec<ClaimKey> = keys.iter().copied().filter(|k| a.shown(*k, u.os)).collect();
                         if shown.is_empty() {
-                            ui.label(egui::RichText::new("Nothing recorded").size(13.0).color(c32(MUTED)));
+                            ui.label(egui::RichText::new("Nothing recorded").size(13.0).color(c32(pal.muted)));
                         }
                         for k in &shown {
                             let o = a.claim(*k);
@@ -242,12 +313,9 @@ pub fn panels(
                             ui.horizontal(|ui| {
                                 let (r, p) = ui.allocate_painter(egui::vec2(10.0, 14.0), egui::Sense::hover());
                                 let ctr = r.rect.center();
-                                if o.glyph == Glyph::Conjecture {
-                                    p.circle_stroke(ctr, 4.0, egui::Stroke::new(1.6, c32(glyph_hex(o.glyph))));
-                                } else {
-                                    p.circle_filled(ctr, 4.5, c32(glyph_hex(o.glyph)));
-                                }
-                                let col = if o.weak { c32(0xf5c76a) } else { c32(INK) };
+                                let style = themes.of(k.galaxy).star(StarInput { state: claim_state(o), held: o.held });
+                                dot(&p, ctr, style.shape, c32(style.color));
+                                let col = if o.weak { c32(pal.weak) } else { c32(pal.ink) };
                                 if ui.add(egui::Label::new(egui::RichText::new(text).size(13.0).color(col)).sense(egui::Sense::click()).wrap()).clicked() {
                                     open_key = Some(*k);
                                 }
@@ -255,13 +323,14 @@ pub fn panels(
                         }
                         let hidden = keys.len() - shown.len();
                         if hidden > 0 {
-                            ui.label(egui::RichText::new(format!("{hidden} filtered out by a lens or the mode")).size(12.0).color(c32(MUTED)));
+                            ui.label(egui::RichText::new(format!("{hidden} filtered out by a lens or the mode")).size(12.0).color(c32(pal.muted)));
                         }
                     }
                     if u.os && c.held {
                         ui.add_space(8.0);
-                        egui::Frame::new().stroke(egui::Stroke::new(1.0, c32(HELD))).corner_radius(8).inner_margin(8).show(ui, |ui| {
-                            ui.label(egui::RichText::new("Held: this claim is held from release.").size(13.0).color(c32(HELD)));
+                        let held = c32(themes.of(key.galaxy).states.held.color);
+                        egui::Frame::new().stroke(egui::Stroke::new(1.0, held)).corner_radius(8).inner_margin(8).show(ui, |ui| {
+                            ui.label(egui::RichText::new("Held: this claim is held from release.").size(13.0).color(held));
                         });
                     }
                 });
@@ -277,10 +346,10 @@ pub fn panels(
         let a = &atlas.0;
         let warns: usize = a.galaxies.iter().map(|g| g.warnings.len()).sum();
         if !a.rejected.is_empty() || warns > 0 || !a.dangling.is_empty() || !u.notices.is_empty() {
-            frame().show(ui, |ui| {
+            frame(pal).show(ui, |ui| {
                 // the latest notice (a missing --claim, a dropped file) stays readable with the report closed
                 if let Some(n) = u.notices.last() {
-                    ui.label(egui::RichText::new(n).size(13.0).color(c32(0xf5c76a)));
+                    ui.label(egui::RichText::new(n).size(13.0).color(c32(pal.weak)));
                 }
                 egui::CollapsingHeader::new(format!(
                     "Load report: {} loaded, {} skipped, {warns} warnings, {} unresolved edges",
@@ -292,26 +361,26 @@ pub fn panels(
                 .show(ui, |ui| {
                     // a capped list, not a scroll area: under a bottom anchor egui sizes a scroll area from the
                     // previous frame and clips its last line
-                    let mut lines: Vec<(String, u32)> = Vec::new();
-                    lines.extend(a.rejected.iter().map(|(name, e)| (format!("Skipped {name}: {e}"), 0xff5d5d)));
-                    lines.extend(u.notices.iter().map(|n| (n.clone(), MUTED)));
+                    let mut lines: Vec<(String, Colour)> = Vec::new();
+                    lines.extend(a.rejected.iter().map(|(name, e)| (format!("Skipped {name}: {e}"), pal.error)));
+                    lines.extend(u.notices.iter().map(|n| (n.clone(), pal.muted)));
                     for g in &a.galaxies {
-                        lines.extend(g.warnings.iter().map(|w| (format!("{}: {w}", g.source), 0xf5c76a)));
+                        lines.extend(g.warnings.iter().map(|w| (format!("{}: {w}", g.source), pal.weak)));
                     }
-                    lines.extend(a.dangling.iter().map(|(f, t)| (format!("edge {f} rests on {t}: one end is not loaded"), MUTED)));
+                    lines.extend(a.dangling.iter().map(|(f, t)| (format!("edge {f} rests on {t}: one end is not loaded"), pal.muted)));
                     const SHOWN: usize = 10;
                     for (text, col) in lines.iter().take(SHOWN) {
                         ui.label(egui::RichText::new(text).size(12.0).color(c32(*col)));
                     }
                     if lines.len() > SHOWN {
-                        ui.label(egui::RichText::new(format!("and {} more", lines.len() - SHOWN)).size(12.0).color(c32(MUTED)));
+                        ui.label(egui::RichText::new(format!("and {} more", lines.len() - SHOWN)).size(12.0).color(c32(pal.muted)));
                     }
                 });
             });
         }
     });
     egui::Area::new(egui::Id::new("hint")).anchor(egui::Align2::LEFT_BOTTOM, [16.0, -10.0]).show(&ctx, |ui| {
-        ui.label(egui::RichText::new("Scroll or pinch to zoom \u{b7} drag to pan \u{b7} click a claim for its card \u{b7} drop a kernel file to add a galaxy").size(12.0).color(c32(MUTED)));
+        ui.label(egui::RichText::new("Scroll or pinch to zoom \u{b7} drag to pan \u{b7} click a claim for its card \u{b7} drop a kernel file to add a galaxy").size(12.0).color(c32(pal.muted)));
     });
 
     if let Some(k) = open_key {
@@ -324,25 +393,25 @@ pub fn panels(
     }
 }
 
-fn chip(ui: &mut egui::Ui, on: &mut bool, label: &str, col: u32) {
+fn chip(ui: &mut egui::Ui, pal: Pal, on: &mut bool, label: &str, col: Colour) {
     let t = egui::RichText::new(label).size(12.0).strong();
-    let b = egui::Button::new(if *on { t.color(c32(0x070b1c)) } else { t.color(c32(MUTED)) })
+    let b = egui::Button::new(if *on { t.color(c32(pal.on_accent)) } else { t.color(c32(pal.muted)) })
         .fill(if *on { c32(col) } else { egui::Color32::TRANSPARENT })
-        .stroke(egui::Stroke::new(1.0, RULE))
+        .stroke(egui::Stroke::new(1.0, pal.rule))
         .corner_radius(12);
     if ui.add(b).clicked() {
         *on = !*on;
     }
 }
 
-fn meta(ui: &mut egui::Ui, k: &str, v: &str, col: u32) {
-    ui.label(egui::RichText::new(k).size(12.0).color(c32(MUTED)));
+fn meta(ui: &mut egui::Ui, pal: Pal, k: &str, v: &str, col: Colour) {
+    ui.label(egui::RichText::new(k).size(12.0).color(c32(pal.muted)));
     ui.label(egui::RichText::new(v).size(12.0).strong().color(c32(col)));
 }
 
-fn section(ui: &mut egui::Ui, t: &str) {
+fn section(ui: &mut egui::Ui, pal: Pal, t: &str) {
     ui.add_space(6.0);
-    ui.label(egui::RichText::new(t).size(13.0).strong().color(c32(MUTED)));
+    ui.label(egui::RichText::new(t).size(13.0).strong().color(c32(pal.muted)));
     ui.separator();
 }
 
