@@ -1,20 +1,20 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "008821b1b07727a553c41a8e3749f83d411f2521",
+  "source_commit": "47eccd3825ab8f4c2f30d4cc4156d463dad108f8",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "8ae7847bdff2b28263c13d3b96bf65ea3bde2bde02066612f4ba5e6f980965e8",
+  "artifact_hash": "38d8fbac414e53442a98f46fd1c8ebd45eec6bd5399dc51387903f6e02daa641",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
   "file_hashes": {
     ".github/workflows/admit-comments.yml": "1be67986aed770822d3857c1d67a9dbd356dfe1b7d5fa5fd242e30346f91c69e",
     ".github/workflows/android-release.yml": "35dd69277baf3ad851f309e77391185df054609af08e03d26f3d62268a3d4219",
-    ".github/workflows/ci.yml": "eac5cbcac3c261568e4854a0c55c315e5e18c56c300896570e1b86060c5db153",
+    ".github/workflows/ci.yml": "89f11ba846a02e758d332edf5df950db24daabfb1c4779668c4b38935c83fc01",
     ".gitmodules": "48df8791f20d30fdb7fd035f96b674945364d08001f1383f0ca5f997e92227a2",
     "AGENTS.md": "86ef71861006de4bfba80ad0d70a671198075d775cec7c116a05a056d5f5a0ec",
     "CLAUDE.md": "16a4c53a4df5fe2620de0585a04481fdcf7917b6282a7ff7bf890814e243fcfe",
