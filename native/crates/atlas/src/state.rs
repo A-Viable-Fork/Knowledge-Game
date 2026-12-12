@@ -123,6 +123,8 @@ pub struct Ui {
     pub quant_step: f32,
     /// a theme the user picked in the panels, applied by the scene on the next frame
     pub switch_theme: Option<String>,
+    /// the underground support layer: every support link drawn beneath the stars
+    pub underground: bool,
 }
 
 /// Logical size of the primary window, refreshed every frame.

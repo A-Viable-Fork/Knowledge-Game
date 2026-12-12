@@ -89,7 +89,9 @@
   "edges": {
     "line": "#8fb8ff",
     "weak": "#f5c76a",
-    "focused": "#ff9fb8"
+    "focused": "#ff9fb8",
+    "strand": "#8fb8ff",
+    "strand_alpha": 0.22
   },
   "panel": {
     "fill": [
@@ -115,14 +117,14 @@
       "pulse": 0.5,
       "parallax": 0.45,
       "zoom_parallax": 0.04,
-      "drift": 1.0
+      "drift": 1.0, "flow": 0.3
     },
     "reduced": {
       "twinkle": 0.0,
       "pulse": 0.5,
       "parallax": 0.0,
       "zoom_parallax": 0.0,
-      "drift": 0.0
+      "drift": 0.0, "flow": 0.0
     }
   },
   "render": { "tonemapping": "tony_mc_mapface", "bloom": 0.3 }

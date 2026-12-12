@@ -258,6 +258,11 @@ pub fn panels(
         if ui.add(egui::Button::new(t).wrap_mode(egui::TextWrapMode::Extend).fill(pal.panel).min_size(egui::vec2(96.0, 22.0))).on_hover_text("Next theme (T)").clicked() {
             u.switch_theme = Some(themes.next_name());
         }
+        // the underground support layer; U does the same from the keyboard
+        let t = egui::RichText::new(if u.underground { "Support lines: on" } else { "Support lines: off" }).size(12.0).color(c32(pal.muted));
+        if ui.add(egui::Button::new(t).wrap_mode(egui::TextWrapMode::Extend).fill(pal.panel).min_size(egui::vec2(96.0, 22.0))).on_hover_text("Show every support link beneath the stars (U)").clicked() {
+            u.underground = !u.underground;
+        }
     });
 
     // claim card

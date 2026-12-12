@@ -76,7 +76,7 @@ fn main() {
         }
     }
 
-    let mut ui = Ui { os: args.os, reduced_motion: args.reduced_motion, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), ..default() };
+    let mut ui = Ui { os: args.os, reduced_motion: args.reduced_motion, underground: args.support, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), ..default() };
     let settings = match &args.theme_settings {
         None => atlas_theme::Settings::default(),
         Some(p) => match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
@@ -154,6 +154,7 @@ fn main() {
         ..default()
     }))
     .add_plugins(EguiPlugin::default())
+    .init_resource::<scene::SupportLayer>()
     .insert_resource(ClearColor(col(themes.sky.sky.background)))
     .insert_resource(themes)
     .insert_resource(AtlasRes(atlas))
@@ -168,7 +169,7 @@ fn main() {
     .init_resource::<input::Drag>()
     .init_resource::<Shots>()
     .init_resource::<FrameClock>()
-    .add_systems(Startup, (load_fonts, scene::make_textures, setup_camera, scene::spawn_background).chain())
+    .add_systems(Startup, (load_fonts, scene::make_textures, setup_camera, scene::spawn_background, scene::spawn_support).chain())
     .add_systems(First, capture::clock_start)
     .add_systems(Last, capture::clock_end)
     .add_systems(PostUpdate, (capture::post_start.before(TransformSystems::Propagate), capture::post_end.after(TransformSystems::Propagate).after(bevy::text::Text2dUpdateSystems)))
@@ -186,6 +187,7 @@ fn main() {
             scene::update_text,
             scene::update_stars,
             scene::update_glow,
+            scene::update_support,
             scene::update_background,
             scene::draw_edges,
         )

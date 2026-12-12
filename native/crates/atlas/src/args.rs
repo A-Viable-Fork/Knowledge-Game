@@ -5,13 +5,14 @@
 
 use std::path::PathBuf;
 
-pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-motion] [--theme NAME] [--theme-settings FILE]
+pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-motion] [--support] [--theme NAME] [--theme-settings FILE]
       [--screenshot OUT.png [--zoom K] [--size WxH]] [--sweep OUT.csv]
 
   --kernels DIR       load every *.json in DIR (default: the bundled invented fixture)
   --claim ID          arrive at claim ID at level 3 with its card open
   --os                start in OS mode (private kernels, killed claims, held rings)
   --reduced-motion    no parallax, no pulse, cuts instead of flights
+  --support           start with the underground support layer on (U switches it)
   --theme NAME        default theme: galaxy or star-chart (the T key switches while running)
   --theme-settings F  your theme choices: default theme, by domain, by kernel, your own
                       star shapes (JSON, keyed by document id)
@@ -28,6 +29,7 @@ pub struct Args {
     pub claim: Option<String>,
     pub os: bool,
     pub reduced_motion: bool,
+    pub support: bool,
     pub theme: Option<String>,
     pub theme_settings: Option<PathBuf>,
     pub screenshot: Option<PathBuf>,
@@ -48,6 +50,7 @@ impl Args {
                 "--claim" => a.claim = Some(need(&mut it, &f)?),
                 "--os" => a.os = true,
                 "--reduced-motion" => a.reduced_motion = true,
+                "--support" => a.support = true,
                 "--theme" => a.theme = Some(need(&mut it, &f)?),
                 "--theme-settings" => a.theme_settings = Some(need(&mut it, &f)?.into()),
                 "--screenshot" => a.screenshot = Some(need(&mut it, &f)?.into()),

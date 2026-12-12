@@ -9,12 +9,14 @@
 //   from `glow` and `marks`, which the app also draws from.
 //
 // What T3 models, in draw order: the sky, background stars (worst case at least one of each size
-// under every em of text), the core and arm glows at their peak for the zoom, arm dust by the area
-// it covers in each em, and the halos of claim stars at their support weight. The sky behind
+// under every em of text), the core and arm glows at their peak for the zoom, support strands,
+// arm dust by the area it covers in each em, and the halos of claim stars at their support weight. The sky behind
 // text is the average over a square one em wide, as the eye reads a letter against its
 // surround. Text is judged only at zooms where it is fully faded in (its level, and the thesis's
 // own fade), since a fading level is a transition, not reading.
-// Not modelled: support lines (one pixel wide) and star cores (layout keeps text beside them).
+// With the support layer on, its strands sit between the glows and the dust. Not modelled: the
+// surface support lines (one pixel wide, faded out before text is readable) and star cores (layout
+// keeps text beside them).
 // Large text, at 3:1, is levels 0 and 1 (title, thesis, part titles); the rest needs 4.5:1. Text
 // of a claim filtered out by a lens is drawn faint on purpose and is not checked.
 // Not modelled either: the camera's tonemapper. With render.tonemapping none, which a light sky
@@ -26,8 +28,10 @@
 
 use crate::glow::{self, DUST_PX, GlowKind};
 use crate::marks;
+use crate::support::{self, Strand};
 use crate::tokens::{Colour, StarInput, Theme};
 use atlas_core::layout::{GalaxyLayout, Role, Run};
+use atlas_core::world::Atlas;
 use atlas_core::zoom::{self, K_MAX, K_MIN};
 
 pub const TEXT: f32 = 4.5;
@@ -91,6 +95,33 @@ pub struct Galaxy<'a> {
     /// support weight per claim, as the star is sized by it
     pub weights: &'a [f32],
     pub ornament: Vec<[f32; 3]>,
+    /// support-layer strands that touch this galaxy, in its own coordinates; empty with the layer off
+    pub strands: Vec<StrandUnder>,
+}
+
+/// A support strand as the contrast check sees it: its curve in galaxy-local coordinates and its
+/// width in screen pixels.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StrandUnder {
+    pub points: Vec<(f32, f32)>,
+    pub px: f32,
+    /// support weights of the two end stars, which set how far the strand stops short of each
+    pub ends: (f32, f32),
+}
+
+/// The strands of `layer` with an end in galaxy `gi`, moved into that galaxy's coordinates. A
+/// bridge that only passes over a third galaxy is not counted there.
+pub fn local_strands(a: &Atlas, gi: usize, layer: &[Strand]) -> Vec<StrandUnder> {
+    let (cx, cy) = a.galaxies[gi].center;
+    layer
+        .iter()
+        .filter(|s| s.from.galaxy == gi || s.to.galaxy == gi)
+        .map(|s| StrandUnder {
+            points: s.points.iter().map(|&(x, y)| (x - cx, y - cy)).collect(),
+            px: support::strand_px(s.carried),
+            ends: (a.support_weight(s.from) as f32, a.support_weight(s.to) as f32),
+        })
+        .collect()
 }
 
 /// Ornament points bucketed on a grid, so a window can count what lies under it.
@@ -200,6 +231,19 @@ fn sky_point(t: &Theme, g: &Galaxy, dust: &Grid, x: f32, y: f32, k: f32, em: f32
         c = over(c, lin(col), a * base * gf);
     }
     note("the galaxy glow", before, c);
+    let before = c;
+    // support strands at the top of their flow and their zoom fade: a line w wide crossing a
+    // cell em/3 wide covers about w/cell of it
+    let cell = em / 3.0;
+    let sf = support::strand_fade(k);
+    for s in &g.strands {
+        let w = s.px / k;
+        let line = support::trim(&s.points, support::gap(k, s.ends.0), support::gap(k, s.ends.1));
+        if line.len() >= 2 && support::distance(&line, x, y) < (cell + w) / 2.0 {
+            c = over(c, lin(t.edges.strand), t.edges.strand_alpha * sf * (w / cell).min(1.0));
+        }
+    }
+    note("support strands", before, c);
     let before = c;
     // arm dust: each point covers a 1.6 px disc; count the share of the em it covers
     let df = glow::dust_fade(k);
