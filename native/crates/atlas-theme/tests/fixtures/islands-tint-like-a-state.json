@@ -1,0 +1,134 @@
+{
+  "name": "islands-tint-like-killed",
+  "ornament": "none",
+  "sky": {
+    "background": "#cfe0ea",
+    "star_field": "#3b3328",
+    "star_alpha": [
+      0.0,
+      0.0
+    ]
+  },
+  "text": {
+    "title": "#1b1a17",
+    "thesis": "#3d3a33",
+    "heading": "#1f3a6e",
+    "summary": "#2a2722",
+    "prose": "#34302a",
+    "meta": "#3d3830",
+    "ink": "#1b1a17",
+    "muted": "#5a5348"
+  },
+  "text_alpha": {
+    "prose": 0.9,
+    "meta": 1.0,
+    "inactive": 0.4
+  },
+  "states": {
+    "read": {
+      "color": "#0b5d56",
+      "shape": "disc"
+    },
+    "secondary": {
+      "color": "#7a4f00",
+      "shape": "half-disc"
+    },
+    "conjecture": {
+      "color": "#5b2fb3",
+      "shape": "ring"
+    },
+    "killed": {
+      "color": "#a3171c",
+      "shape": "cross"
+    },
+    "question": {
+      "color": "#4a5266",
+      "shape": "diamond"
+    },
+    "held": {
+      "color": "#a1144f",
+      "shape": "outer-ring"
+    }
+  },
+  "focus": "#000000",
+  "glow": {
+    "core": "#e3d3ad",
+    "core_alpha": 0.0,
+    "arm": "#e8dcc0",
+    "arm_alpha": 0.0,
+    "dust": "#7a6a4f",
+    "dust_alpha": [
+      0.0,
+      0.0
+    ]
+  },
+  "marks": {
+    "halo_alpha": 0.15,
+    "halo_boost": 1.0,
+    "core_boost": 1.0,
+    "held_boost": 1.0,
+    "focus_boost": 1.0,
+    "inactive_alpha": 0.15
+  },
+  "edges": {
+    "line": "#1f3a6e",
+    "weak": "#7a4f00",
+    "focused": "#a1144f",
+    "strand": "#1f3a6e",
+    "strand_alpha": 0.28
+  },
+  "panel": {
+    "fill": [
+      236,
+      229,
+      210,
+      245
+    ],
+    "rule": "#c9b994",
+    "selection": "#d9c79b",
+    "chip": [
+      226,
+      216,
+      190,
+      240
+    ],
+    "accent": "#1f3a6e",
+    "on_accent": "#fbf6ea"
+  },
+  "motion": {
+    "full": {
+      "twinkle": 0.0,
+      "pulse": 0.35,
+      "parallax": 0.0,
+      "zoom_parallax": 0.0,
+      "drift": 0.0,
+      "flow": 0.0
+    },
+    "reduced": {
+      "twinkle": 0.0,
+      "pulse": 0.0,
+      "parallax": 0.0,
+      "zoom_parallax": 0.0,
+      "drift": 0.0,
+      "flow": 0.0
+    }
+  },
+  "render": {
+    "tonemapping": "none",
+    "bloom": 0.0
+  },
+  "land": {
+    "sea": "#cfe0ea",
+    "fill": "#f2ead3",
+    "coast": "#6b5d45",
+    "coast_width": 1.5,
+    "provinces": [
+      "#e8c9a0",
+      "#c9dbb0",
+      "#a3171c",
+      "#d6d0ec",
+      "#f0dc9a"
+    ],
+    "tint_alpha": 1.0
+  }
+}
