@@ -35,7 +35,7 @@ export function newPaper({ id, title }) {
   };
 }
 
-export function addKernel(paper, { name, repo, pin, entry = "claims/claims.yaml", shape = "single", bank }) {
+export function addKernel(paper, { name, repo, pin, entry = "claims/claims.yaml", shape = "single", bank, site }) {
   need(typeof name === "string" && NAME.test(name), `name must match ${NAME}; it becomes the namespace, as race in race:QN6`);
   need(typeof repo === "string" && REPO.test(repo), "repo must be owner/name");
   need(typeof pin === "string" && PIN.test(pin), "pin must be a full 40-character commit hash");
@@ -43,8 +43,9 @@ export function addKernel(paper, { name, repo, pin, entry = "claims/claims.yaml"
   need(SHAPES.includes(shape), `shape must be one of ${SHAPES.join(", ")}`);
   need(!paper.kernels.some((k) => k.name === name), `a kernel named ${name} is already in this paper`);
   need(bank === undefined || (typeof bank === "string" && bank !== "" && !bank.startsWith("/") && !bank.split("/").includes("..")), "bank must be a path inside the kernel repository");
+  need(site === undefined || (typeof site === "string" && /^https:\/\/\S+$/.test(site) && site.includes("{id}")), "site must be an https URL template holding {id}");
   const next = clone(paper);
-  next.kernels.push({ name, repo, pin, entry, shape, ...(bank !== undefined ? { bank } : {}) });
+  next.kernels.push({ name, repo, pin, entry, shape, ...(bank !== undefined ? { bank } : {}), ...(site !== undefined ? { site } : {}) });
   return next;
 }
 
@@ -93,7 +94,8 @@ export function validate(p) {
     if (!k || typeof k.entry !== "string") err(`kernels[${i}].entry is missing`);
     if (!k || !SHAPES.includes(k.shape)) err(`kernels[${i}].shape is invalid`);
     if (k && "bank" in k && typeof k.bank !== "string") err(`kernels[${i}].bank must be a path`);
-    for (const f of Object.keys(k || {})) if (!["name", "repo", "pin", "entry", "shape", "bank"].includes(f)) err(`kernels[${i}] has unknown field ${f}`);
+    if (k && "site" in k && (typeof k.site !== "string" || !k.site.includes("{id}"))) err(`kernels[${i}].site must be a URL template holding {id}`);
+    for (const f of Object.keys(k || {})) if (!["name", "repo", "pin", "entry", "shape", "bank", "site"].includes(f)) err(`kernels[${i}] has unknown field ${f}`);
   });
   if (!Array.isArray(p.packs)) err("packs must be a list");
   else p.packs.forEach((pk, i) => {

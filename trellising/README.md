@@ -41,11 +41,18 @@ Each section's prose is `manuscript/<section>.md`, Pandoc Markdown. `[@race:QN6]
 
 `permissions set` changes one cell or imports a preset file, and appends each change to `permissions.journal.ndjson`, each line carrying the hash of the line before and the table hash before and after. Signing those lines is Research_OS's part (`src/record.mjs`). `prose classify` says whether a change between two versions of a section touched prose, scaffold or both; it is the test a paper repository's gate runs on every commit.
 
+## Exports
+
+`compile --export <profile> --clones race=<path> --out piece.html` renders the manuscript through an export profile. A profile is one JSON file: its `format` (html or markdown), a template for a claim reference, one for a fixed statement and one for an unresolved reference, an optional section heading, an optional claim key and an optional disclosure of fixed statements, optional `signs` that replace the default characters, and optional `sites`, a claim page template per kernel. Built in: `substack` (HTML to open in a browser, select all, copy and paste into the Substack editor) and `markdown`. A paper adds its own as `exports/<name>.json`; `export list` shows every profile the paper can use and `export check` names what is wrong with one.
+
+Each claim reference renders as its sign, the mark drawn as a character, linked to its claim page. The marks are the design contract's (`design/contract.json`): read ●, secondary ◐, conjecture ○, killed ✕, question ◇. The mark is derived at compile from the kernel at its pin and never stored: killed when `standing.yaml` says so, question when the claim ends in a question mark, conjecture for the conjecture register, secondary while a `missing:` source is owed, read otherwise (a generated rule, the author's to keep or change). The claim page is the profile's `sites` entry, then the kernel's `site` (`kernel add --site https://.../{id}`), then the claim's line in its claims file on GitHub at the pin. Signs are characters because Substack's editor drops SVG and CSS on paste.
+
 ## Layout
 
 - `cli.mjs`: the command line and its command table.
 - `lib/paper.mjs`: the paper as data and its validator. `lib/permissions.mjs`: the functions, actor classes and the one decision. `lib/yaml-subset.mjs`: the file format.
 - `lib/manuscript.mjs`: paragraphs, tokens, prose and the classifier. `lib/ledger.mjs`: the link ledger and the flags.
 - `lib/kernel-read.mjs`: reads claim and bank ids at a pin from a local clone, for `paper check`. It reads the `  - id: X` list layout The_Race and A_Thermodynamic_Trap use; a file in another layout resolves nothing, so its references fail rather than pass.
+- `lib/compile.mjs`: the claim field reader, the mark rule, export profiles and the renderer. `exports/`: the built-in profiles.
 - `schema/paper.schema.json`: the paper bank schema.
 - The check is `build/check-trellising.mjs`.

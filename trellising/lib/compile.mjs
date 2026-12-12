@@ -1,0 +1,249 @@
+// Role: compiles a paper's manuscript through an export profile. A profile is one JSON file that says
+//   how a claim reference renders (its sign, the mark drawn as a character, linked to the claim's
+//   page), how a fixed statement renders, whether the piece closes with a claim key and a disclosure
+//   of fixed statements, and whether the output is HTML or Markdown. Anyone can write a profile.
+// Contract: scalarFields(block) reads one claims-file item; markOf(fields, standing) returns a design
+//   contract state; claimUrl(kernel, id, line, sites) returns the claim's page; checkProfile(p) returns
+//   a list of errors; compile({paper, sections, kernels, profile}) returns {output, claims, fixed,
+//   unresolved}. kernels maps a kernel name to {claims, standing, bank, lines} read at its pin.
+// Invariant: the sign is derived at compile from the kernel at its pin, never stored in the paper
+//   (SK-31). Prose passes through unchanged apart from the format's own markup; a reference that does
+//   not resolve renders through the profile's unresolved template, never silently dropped.
+"use strict";
+
+// Signs as plain characters: Substack's editor strips SVG and CSS on paste, so a mark has to be text.
+// Each mirrors a shape in design/contract.json marks.states (disc, half-disc left, ring, cross, diamond).
+export const SIGNS = { read: "●", secondary: "◐", conjecture: "○", killed: "✕", question: "◇" };
+
+// ---- a narrow reader for one claims-file item (the layout The_Race and A_Thermodynamic_Trap share) ----
+
+function scalar(raw) {
+  const s = raw.trim();
+  if (s.startsWith('"')) {
+    const end = s.lastIndexOf('"');
+    return JSON.parse(s.slice(0, end + 1).replace(/\\'/g, "'"));
+  }
+  if (s.startsWith("'")) return s.slice(1, s.lastIndexOf("'")).replace(/''/g, "'");
+  return s.replace(/\s+#.*$/, "");
+}
+
+// a one-line flow list, [a, "b, c", 'd'], split on commas outside quotes
+function flowList(v) {
+  const inner = v.slice(1, v.lastIndexOf("]"));
+  const items = [];
+  let cur = "";
+  let q = null;
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i];
+    if (q) {
+      cur += ch;
+      if (q === '"' && ch === "\\") { cur += inner[++i] || ""; continue; }
+      if (ch === q) { if (q === "'" && inner[i + 1] === "'") { cur += inner[++i]; continue; } q = null; }
+    } else if (ch === '"' || ch === "'") { q = ch; cur += ch; }
+    else if (ch === ",") { items.push(cur); cur = ""; }
+    else cur += ch;
+  }
+  items.push(cur);
+  return items.map((x) => x.trim()).filter(Boolean).map(scalar);
+}
+
+// fields of an item block ("  - id: X\n    key: value ..."): scalars as strings, block lists as arrays,
+// flow lists [a, b] as arrays; a plain or quoted scalar may continue on more-indented lines.
+export function scalarFields(block) {
+  const lines = block.split(/\r?\n/);
+  const out = {};
+  let key = null;
+  let buf = null;
+  const flush = () => { if (key !== null && buf !== null) out[key] = scalar(buf); key = null; buf = null; };
+  for (const line0 of lines) {
+    const line = line0.replace(/^  - /, "    ");
+    const m = line.match(/^    ([a-z_]+):(?:\s(.*))?$/);
+    if (m) {
+      flush();
+      const v = (m[2] || "").trim();
+      if (v === "") { out[m[1]] = []; key = m[1]; buf = null; continue; }
+      if (v.startsWith("[")) { out[m[1]] = flowList(v); continue; }
+      if (v === ">" || v === "|" || v === ">-" || v === "|-") { key = m[1]; buf = ""; continue; }
+      key = m[1];
+      buf = v;
+      continue;
+    }
+    const item = line.match(/^ {6}- (.*)$/);
+    if (item && key !== null && buf === null && Array.isArray(out[key])) { out[key].push(scalar(item[1])); continue; }
+    if (key !== null && buf !== null && /^ {6,}\S/.test(line)) buf += (buf === "" ? "" : " ") + line.trim();
+  }
+  flush();
+  return out;
+}
+
+// The mark a claim shows, derived from the kernel at its pin [generation, 2026-12-12; TF-1's glyph rule
+// applied to the kernels' own fields; the author's to keep or change]:
+//   killed      standing says killed or dead
+//   question    the claim text ends in a question mark
+//   conjecture  register conjecture
+//   secondary   evidence or design that still owes a source: a missing terminal not marked (read ...);
+//               A_Thermodynamic_Trap's header reads an unmarked missing as recalled
+//   read        everything else: grounded at its source or settled by a ruling
+export function markOf(fields, standing) {
+  const st = (standing && standing.standing) || "";
+  if (/^(killed|dead)$/.test(st)) return "killed";
+  if (/\?\s*$/.test(fields.claim || "")) return "question";
+  if (fields.register === "conjecture") return "conjecture";
+  const terms = Array.isArray(fields.terminals) ? fields.terminals : [];
+  if (terms.some((t) => /^missing:/.test(t) && !/\(read\b[^()]*\)\s*$/.test(t))) return "secondary";
+  return "read";
+}
+
+// A kernel's claim page: its site template when it has one ({id} is replaced), else the claim's line in
+// the claims file at the pin on GitHub, which every pinned kernel has.
+export function claimUrl(kernel, id, line, sites = {}) {
+  const t = sites[kernel.name];
+  if (typeof t === "string" && t.includes("{id}")) return t.replace(/\{id\}/g, encodeURIComponent(id));
+  if (typeof kernel.site === "string" && kernel.site.includes("{id}")) return kernel.site.replace(/\{id\}/g, encodeURIComponent(id));
+  return `https://github.com/${kernel.repo}/blob/${kernel.pin}/${kernel.entry}${line ? `#L${line}` : ""}`;
+}
+
+// ---- Markdown to HTML: the subset an article needs, nothing more ----
+
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function inline(text) {
+  // text is already escaped; links first, then strong, then emphasis
+  return text
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, t, u) => `<a href="${u}">${t}</a>`)
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
+    .replace(/(^|[^_\w])_([^_\s][^_]*)_(?!\w)/g, "$1<em>$2</em>");
+}
+
+// ---- export profiles ----
+
+export const PROFILE_FIELDS = ["export", "name", "about", "format", "signs", "sites", "claim", "fixed", "unresolved", "section", "key", "disclosure", "page"];
+const TEMPLATE_KEYS = { claim: ["url", "ref", "kernel", "id", "mark", "sign", "text"], fixed: ["ref", "kernel", "id", "source", "text"], unresolved: ["ref", "kind"] };
+
+export function checkProfile(p) {
+  const errs = [];
+  const err = (m) => errs.push(m);
+  if (!p || typeof p !== "object" || Array.isArray(p)) return ["a profile is a JSON object"];
+  for (const k of Object.keys(p)) if (!PROFILE_FIELDS.includes(k)) err(`unknown field ${k}`);
+  if (p.export !== 1) err("export must be 1, the profile format version");
+  if (typeof p.name !== "string" || !/^[a-z][a-z0-9-]{0,31}$/.test(p.name)) err("name must be lowercase letters, digits and -");
+  if (!["html", "markdown"].includes(p.format)) err("format must be html or markdown");
+  if (p.signs !== undefined) {
+    if (typeof p.signs !== "object" || Array.isArray(p.signs)) err("signs must map a mark to a string");
+    else for (const [m, v] of Object.entries(p.signs)) {
+      if (!(m in SIGNS)) err(`signs.${m}: marks are ${Object.keys(SIGNS).join(", ")}`);
+      if (typeof v !== "string") err(`signs.${m} must be a string`);
+    }
+  }
+  if (p.sites !== undefined && (typeof p.sites !== "object" || Object.values(p.sites).some((v) => typeof v !== "string" || !v.includes("{id}")))) err("sites maps a kernel name to a URL template holding {id}");
+  for (const [k, keys] of Object.entries(TEMPLATE_KEYS)) {
+    if (typeof p[k] !== "string") { err(`${k} must be a template string`); continue; }
+    for (const m of p[k].matchAll(/\{([a-z]+)\}/g)) if (!keys.includes(m[1])) err(`${k} uses {${m[1]}}; it may use ${keys.map((x) => `{${x}}`).join(" ")}`);
+  }
+  if (p.section !== undefined && (typeof p.section !== "string" || !p.section.includes("{title}"))) err("section must be a template holding {title}, or absent for no section headings");
+  for (const k of ["key", "disclosure"]) {
+    if (p[k] === undefined || p[k] === null) continue;
+    if (typeof p[k] !== "object" || typeof p[k].title !== "string" || typeof p[k].item !== "string") err(`${k} must be null or {title, item${k === "key" ? ", legend" : ""}}`);
+  }
+  if (p.page !== undefined && typeof p.page !== "boolean") err("page must be true or false");
+  return errs;
+}
+
+const fill = (t, v, escape) => t.replace(/\{([a-z]+)\}/g, (_, k) => (k in v ? escape(String(v[k])) : `{${k}}`));
+const REF = /\[@([a-z][a-z0-9-]{0,31}):([A-Za-z0-9_.:-]+)\]/g;
+const FIXED = /\{\{([a-z][a-z0-9-]{0,31}):([A-Za-z0-9_.:-]+)\}\}/g;
+
+export function compile({ paper, sections, kernels, profile }) {
+  const errs = checkProfile(profile);
+  if (errs.length) throw new Error(`export profile ${profile && profile.name}: ${errs.join("; ")}`);
+  const html = profile.format === "html";
+  const e = html ? esc : (s) => s;
+  const signs = { ...SIGNS, ...(profile.signs || {}) };
+  const used = new Map();
+  const fixedUsed = new Map();
+  const unresolved = [];
+  const byName = Object.fromEntries(paper.kernels.map((k) => [k.name, k]));
+
+  const claimRef = (name, id) => {
+    const ref = `${name}:${id}`;
+    if (used.has(ref)) return used.get(ref);
+    const k = byName[name];
+    const data = kernels[name];
+    const fields = data && data.claims.get(id);
+    if (!k || !fields) { used.set(ref, null); unresolved.push({ ref, kind: "claim", why: !k ? `no kernel named ${name}` : data ? `${id} is not in ${name} at its pin` : `${name} was not read` }); return null; }
+    const mark = markOf(fields, data.standing.get(id));
+    const c = { ref, kernel: name, id, mark, sign: signs[mark], url: claimUrl(k, id, data.lines.get(id), profile.sites), text: fields.claim || "" };
+    used.set(ref, c);
+    return c;
+  };
+
+  const renderLine = (raw) => {
+    const all = [];
+    for (const [re, kind] of [[REF, "claim"], [FIXED, "fixed"]]) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(raw)) !== null) all.push({ kind, at: m.index, len: m[0].length, name: m[1], id: m[2] });
+    }
+    all.sort((a, b) => a.at - b.at);
+    let out = "";
+    let last = 0;
+    const text = (s) => (html ? inline(esc(s)) : s);
+    for (const t of all) {
+      let before = raw.slice(last, t.at);
+      if (t.kind === "claim" && claimRef(t.name, t.id)) before = before.replace(/\s+$/, "");
+      out += text(before);
+      const ref = `${t.name}:${t.id}`;
+      if (t.kind === "claim") {
+        const c = claimRef(t.name, t.id);
+        out += c ? fill(profile.claim, c, e) : fill(profile.unresolved, { ref, kind: "claim" }, e);
+      } else {
+        const b = kernels[t.name] && kernels[t.name].bank.get(t.id);
+        if (!b || typeof b.text !== "string") {
+          unresolved.push({ ref, kind: "fixed", why: kernels[t.name] ? `${t.id} is not in ${t.name}'s bank at its pin` : `${t.name} was not read` });
+          out += fill(profile.unresolved, { ref, kind: "fixed" }, e);
+        } else {
+          const f = { ref, kernel: t.name, id: t.id, source: b.source || "unknown", text: b.text };
+          fixedUsed.set(ref, f);
+          out += fill(profile.fixed, f, e);
+        }
+      }
+      last = t.at + t.len;
+    }
+    return out + text(raw.slice(last));
+  };
+
+  const body = [];
+  for (const s of sections) {
+    const blocks = s.text.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+    if (profile.section && s.title && !/^#\s/.test(blocks[0] || "")) body.push(fill(profile.section, { title: s.title }, e));
+    for (const b of blocks) {
+      if (!html) { body.push(renderLine(b)); continue; }
+      const h = b.match(/^(#{1,4})\s+(.*)$/);
+      if (h && !b.includes("\n")) { const n = Math.min(4, h[1].length + 1); body.push(`<h${n}>${renderLine(h[2])}</h${n}>`); continue; }
+      if (/^>\s?/.test(b)) { body.push(`<blockquote><p>${renderLine(b.split("\n").map((l) => l.replace(/^>\s?/, "")).join(" "))}</p></blockquote>`); continue; }
+      if (/^[-*]\s/.test(b)) { body.push(`<ul>${b.split(/\n(?=[-*]\s)/).map((l) => `<li>${renderLine(l.replace(/^[-*]\s+/, "").replace(/\n\s*/g, " "))}</li>`).join("")}</ul>`); continue; }
+      body.push(`<p>${renderLine(b.replace(/\n\s*/g, " "))}</p>`);
+    }
+  }
+
+  const claims = [...used.values()].filter(Boolean);
+  const fixed = [...fixedUsed.values()];
+  const tail = [];
+  const heading = (t) => (html ? `<h3>${esc(t)}</h3>` : `### ${t}`);
+  const list = (items) => (html ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : items.map((i) => `- ${i}`).join("\n"));
+  if (profile.key && claims.length) {
+    tail.push(html ? "<hr>" : "---", heading(profile.key.title));
+    if (profile.key.legend) tail.push((html ? (x) => `<p>${x}</p>` : (x) => x)(Object.keys(SIGNS).filter((m) => claims.some((c) => c.mark === m)).map((m) => `${e(signs[m])} ${m}`).join(" \u00B7 ")));
+    tail.push(list(claims.map((c) => fill(profile.key.item, c, e))));
+  }
+  if (profile.disclosure && fixed.length) tail.push(heading(profile.disclosure.title), list(fixed.map((f) => fill(profile.disclosure.item, f, e))));
+  const title = paper.document.title || paper.paper.title || "";
+  const parts = [...body, ...tail];
+  let output;
+  if (html) {
+    const inner = `<h1>${esc(title)}</h1>\n${parts.join("\n")}\n`;
+    output = profile.page === false ? inner : `<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title></head>\n<body>\n<!-- Open in a browser, select all, copy, and paste into the editor. -->\n${inner}</body></html>\n`;
+  } else output = `# ${title}\n\n${parts.join("\n\n")}\n`;
+  return { output, claims: claims.map(({ text, ...c }) => c), fixed: fixed.map(({ text, ...f }) => f), unresolved };
+}
