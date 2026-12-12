@@ -115,3 +115,37 @@ pub fn distance(points: &[(f32, f32)], x: f32, y: f32) -> f32 {
     }
     best
 }
+
+/// One drawn piece of a strand over an islands theme: solid as a road where it crosses land, every
+/// other piece as a ferry's dashes where it crosses the sea. `dash` is the piece length in page
+/// units (the app passes a screen width divided by the zoom). Which ground a piece lies on is read
+/// at its midpoint, so a piece never straddles the decision.
+pub fn roads_and_ferries(line: &[(f32, f32)], on_land: &dyn Fn(f32, f32) -> bool, dash: f32) -> Vec<[(f32, f32); 2]> {
+    let mut out = Vec::new();
+    if !(dash.is_finite() && dash > 0.0) {
+        return out;
+    }
+    let mut sea_piece = 0usize;
+    for w in line.windows(2) {
+        let ((ax, ay), (bx, by)) = (w[0], w[1]);
+        let len = ((bx - ax).powi(2) + (by - ay).powi(2)).sqrt();
+        if len <= 0.0 {
+            continue;
+        }
+        let n = (len / dash).ceil().max(1.0) as usize;
+        for i in 0..n {
+            let (t0, t1) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
+            let p = (ax + (bx - ax) * t0, ay + (by - ay) * t0);
+            let q = (ax + (bx - ax) * t1, ay + (by - ay) * t1);
+            if on_land((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0) {
+                out.push([p, q]);
+            } else {
+                if sea_piece % 2 == 0 {
+                    out.push([p, q]);
+                }
+                sea_piece += 1;
+            }
+        }
+    }
+    out
+}
