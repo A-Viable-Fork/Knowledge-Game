@@ -3,7 +3,7 @@
   "governance_hash": "26fbdef0d1ec08c58018b7c0916a49de4b5eacb9fe3978ae67bc2c1eb7d2c5c4",
   "governance_hash_computed_by": "this deployment, app-side (docs/coordination-layer-spec.md's own computation is specified, not yet built upstream)",
   "member_set_commitment": null,
-  "snapshot_hash": "534806ae2818870ac96a910cd83a68a87e5eeebc9089c8024efb1a647ea97dc0",
+  "snapshot_hash": "d69db2380c4858389dec23eb40e12a8bc1ca06a2f8ef404a0ba1a2fae502762d",
   "fetch_locations": [
     "https://a-viable-fork.github.io/Knowledge-Game/communities/the-registry/snapshot/the-registry.snapshot.json"
   ],
