@@ -9,10 +9,10 @@ import { createHash } from "node:crypto";
 
 // Function ids match the CLI's command names (area.verb), the form TF-4 proposes to epistack.
 export const FUNCTIONS = [
-  "paper.init", "paper.check", "kernel.add", "kernel.remove", "kernel.swap", "kernel.pin",
+  "paper.init", "paper.check", "paper.show", "claim.list", "kernel.add", "kernel.remove", "kernel.swap", "kernel.pin",
   "pack.make", "pack.use", "pack.pin",
   "claim.select", "claim.order", "claim.role", "section.add", "section.move",
-  "link.add", "link.remove", "link.confirm", "link.audit",
+  "link.add", "link.remove", "link.confirm", "link.audit", "fixed.place", "fixed.remove",
   "flag.list", "flag.clear", "view.set", "lens.set",
   "prose.write", "prose.classify", "compile", "export.list", "export.check", "disclose", "permissions.set",
 ];

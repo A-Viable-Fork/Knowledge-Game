@@ -47,6 +47,12 @@ Each section's prose is `manuscript/<section>.md`, Pandoc Markdown. `[@race:QN6]
 
 Each claim reference renders as its sign, the mark drawn as a character, linked to its claim page. The marks are the design contract's (`design/contract.json`): read ●, secondary ◐, conjecture ○, killed ✕, question ◇. The mark is derived at compile from the kernel at its pin and never stored: killed when `standing.yaml` says so, question when the claim ends in a question mark, conjecture for the conjecture register, secondary while a `missing:` source is owed, read otherwise (a generated rule, the author's to keep or change). The claim page is the profile's `sites` entry, then the kernel's `site` (`kernel add --site https://.../{id}`), then the claim's line in its claims file on GitHub at the pin. Signs are characters because Substack's editor drops SVG and CSS on paste.
 
+## The desk
+
+`node trellising/desk/serve.mjs --paper <dir> --clones race=<path>` serves the desk at http://127.0.0.1:4170/ on this machine only. Every action on it runs one Trellising command as the configured actor (`--actor`, author by default), and the status line shows the command an agent would type for the same act, so the desk and an agent have the same powers under the same table.
+
+Write in the editor; it saves through `prose write`, which refuses an edit that adds or drops a token. Type `@` where a claim belongs, a few words or an id, and Enter: the desk saves, then runs `link add --at` at that point. The claim panel's Link and Place buttons do the same at the cursor for a claim or a fixed statement. If an edit deletes a token, the desk offers to unlink what was removed through `link remove` or `fixed remove`. Flags list beside the section with Still carries it (`flag clear --keep yes`), Unlink and Show; the Read tab shows the text with each reference drawn in the chosen view and a margin mark on flagged paragraphs. The view menu is the catalogue in `desk/views.js` (sign, sign and id, sign and words, card); the Export panel compiles through any profile `export list` shows.
+
 ## Layout
 
 - `cli.mjs`: the command line and its command table.
@@ -54,5 +60,6 @@ Each claim reference renders as its sign, the mark drawn as a character, linked 
 - `lib/manuscript.mjs`: paragraphs, tokens, prose and the classifier. `lib/ledger.mjs`: the link ledger and the flags.
 - `lib/kernel-read.mjs`: reads claim and bank ids at a pin from a local clone, for `paper check`. It reads the `  - id: X` list layout The_Race and A_Thermodynamic_Trap use; a file in another layout resolves nothing, so its references fail rather than pass.
 - `lib/compile.mjs`: the claim field reader, the mark rule, export profiles and the renderer. `exports/`: the built-in profiles.
+- `desk/`: the desk: `serve.mjs` (local server over the CLI), `index.html`, `desk.js`, `desk.css`, `views.js` (the claim views catalogue). Marks are drawn by `api/design-contract.js`, colors come from `app/style.css` tokens.
 - `schema/paper.schema.json`: the paper bank schema.
 - The check is `build/check-trellising.mjs`.
