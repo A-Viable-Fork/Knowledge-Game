@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { emit, parse } from "./lib/yaml-subset.mjs";
 import { decide, tableHash } from "./lib/permissions.mjs";
+import { resolveRefs } from "./lib/kernel-read.mjs";
 import { newPaper, addKernel, makePack, validate, JOINS, SHAPES } from "./lib/paper.mjs";
 
 const PAPER_FILE = "paper.yaml";
@@ -26,12 +27,18 @@ export const COMMANDS = {
     args: { id: "paper id: lowercase, digits, . _ -", title: "paper title" },
     required: ["id", "title"],
   },
+  "paper.check": {
+    about: "resolve every claim and fixed-statement reference in the paper against its kernel at the pin",
+    args: { clones: "local clones per kernel: name=path,name=path or a JSON map" },
+    required: ["clones"],
+  },
   "kernel.add": {
     about: "add a kernel at a pin; its name becomes the claim namespace (race:QN6)",
     args: {
       name: "namespace, e.g. race", repo: "owner/name", pin: "full 40-character commit",
       entry: "claims file inside the kernel (default claims/claims.yaml)",
       shape: `one of ${SHAPES.join(", ")} (default single)`,
+      bank: "phrasing bank inside the kernel (default phrasing/bank.yaml)",
       clone: "optional local clone; when given, the pin and entry are checked with git",
     },
     required: ["name", "repo", "pin"],
@@ -95,6 +102,21 @@ function run(command, a, dir, paper) {
     mkdirSync(dir, { recursive: true });
     writePaper(dir, p);
     return { paper: p.paper, file: join(dir, PAPER_FILE), permissions: "empty: no preset" };
+  }
+  if (command === "paper.check") {
+    let clones = a.clones;
+    if (typeof clones === "string") {
+      clones = clones.trim().startsWith("{") ? JSON.parse(clones)
+        : Object.fromEntries(clones.split(",").filter(Boolean).map((s) => { const i = s.indexOf("="); if (i < 1) throw new Usage(`--clones entry ${s} is not name=path`); return [s.slice(0, i).trim(), s.slice(i + 1).trim()]; }));
+    }
+    const abs = Object.fromEntries(Object.entries(clones).map(([k, v]) => [k, resolve(v)]));
+    const r = resolveRefs(paper, abs);
+    if (r.unresolved.length || r.skipped.length) {
+      const e = new Refusal(`${r.unresolved.length} unresolved and ${r.skipped.length} unchecked reference(s)`);
+      e.result = r;
+      throw e;
+    }
+    return r;
   }
   if (command === "kernel.add") {
     const next = addKernel(paper, a);
@@ -165,7 +187,7 @@ export function main(argv, env = process.env) {
   } catch (e) {
     const code = e instanceof Usage ? 2 : 1;
     if (hasPaper) log(code === 2 ? "usage" : "refused", { error: e.message });
-    print({ ok: false, command, actor, error: e.message });
+    print({ ok: false, command, actor, error: e.message, ...(e.result ? { result: e.result } : {}) });
     return code;
   }
 }

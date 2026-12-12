@@ -14,6 +14,7 @@ import { emit, parse } from "../trellising/lib/yaml-subset.mjs";
 import { FUNCTIONS, ACTORS, CELLS, decide, tableHash } from "../trellising/lib/permissions.mjs";
 import { REQUIRED, SHAPES, JOINS, validate } from "../trellising/lib/paper.mjs";
 import { COMMANDS } from "../trellising/cli.mjs";
+import { idsFromList } from "../trellising/lib/kernel-read.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "trellising", "cli.mjs");
@@ -101,6 +102,34 @@ try {
   const log = readFileSync(join(paper, "trellising.log.ndjson"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
   ok(log.length === 11 && log.every((e) => e.command && e.actor && e.outcome && /^[0-9a-f]{64}$/.test(e.table)), "log: every command run against an existing paper is one line with its actor, outcome and table hash");
   ok(log.filter((e) => e.outcome === "done" && e.actor.class === "model").length === 1 && log.some((e) => e.reason === "the paper cites it"), "log: the model's one allowed action carries its reason");
+  // ---- resolving references at a pin, against an invented kernel in the layout the paper repositories use ----
+  const k = join(dir, "kernel");
+  const g = (...a) => execFileSync("git", ["-C", k, ...a], { encoding: "utf8" }).trim();
+  execFileSync("git", ["init", "-q", k]);
+  const claimsV1 = "# invented kernel\nparts:\n  - {id: one, title: \"One\"}\nclaims:\n  - id: X1\n    claim: \"An invented claim.\"\n  - id: X2\n    claim: \"Another.\"\n";
+  writeFileSync(join(k, "claims.yaml"), claimsV1);
+  writeFileSync(join(k, "bank.yaml"), "entries:\n  - id: PB-001\n    text: \"An invented line.\"\n");
+  g("add", "-A"); g("-c", "user.name=check", "-c", "user.email=check@invalid", "commit", "-qm", "v1");
+  const pin1 = g("rev-parse", "HEAD");
+  writeFileSync(join(k, "claims.yaml"), claimsV1.replace(/  - id: X2\n.*\n/, ""));
+  g("add", "-A"); g("-c", "user.name=check", "-c", "user.email=check@invalid", "commit", "-qm", "v2");
+  ok(JSON.stringify([...idsFromList(claimsV1, "claims")]) === JSON.stringify(["X1", "X2"]), "kernel-read: reads list ids under claims and skips the parts above it");
+  ok(idsFromList("claims: [{id: X1}]\n", "claims").size === 0, "kernel-read: a file in another layout yields no ids, so its references show unresolved, never found");
+  const p2 = parse(readFileSync(join(paper, "paper.yaml"), "utf8"));
+  p2.kernels.push({ name: "inv", repo: "invented/kernel", pin: pin1, entry: "claims.yaml", shape: "single", bank: "bank.yaml" });
+  p2.document.parts.push({ part_id: "p1", title: "Invented", units: [{ claim: "inv:X1" }, { claim: "inv:X2" }] });
+  p2.fixed.push({ ref: "inv:PB-001" });
+  writeFileSync(join(paper, "paper.yaml"), emit(p2));
+  r = cli(["paper", "check", "--actor", "author", "--clones", `inv=${k}`]);
+  ok(r.code === 0 && r.out.result.checked === 3 && r.out.result.unresolved.length === 0, "paper check: claims and fixed statements resolve at the pin");
+  r = cli(["paper", "check", "--actor", "model", "--clones", `inv=${k}`]);
+  ok(r.code === 1 && /denied/.test(r.out.error), "paper check: a model is denied under an empty table, like every function");
+  p2.kernels[p2.kernels.length - 1].pin = g("rev-parse", "HEAD");
+  writeFileSync(join(paper, "paper.yaml"), emit(p2));
+  r = cli(["paper", "check", "--actor", "author", "--json", JSON.stringify({ clones: { inv: k } })]);
+  ok(r.code === 1 && r.out.result.unresolved.length === 1 && r.out.result.unresolved[0].ref === "inv:X2", "paper check: moving the pin past a removed claim shows exactly that reference unresolved");
+  r = cli(["paper", "check", "--actor", "author", "--clones", "other=/nonexistent"]);
+  ok(r.code === 1 && r.out.result.skipped.length === 3, "paper check: a reference it cannot read is reported unchecked and fails, never passed");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

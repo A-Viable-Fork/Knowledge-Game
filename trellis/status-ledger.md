@@ -779,14 +779,17 @@ awaits a ruling and is named in `native/README.md`.
 `trellising/` holds the first stage of Trellising, the writing desk: the paper bank schema
 (`trellising/schema/paper.schema.json`, draft, following the epistack inbound proposal TF-1 to TF-4)
 and a command line whose every command prints one JSON object and passes the paper's permission
-table first (`paper init`, `kernel add`, `pack make`). What `build/check-trellising.mjs` enforces:
+table first (`paper init`, `kernel add`, `pack make`, `paper check`). What `build/check-trellising.mjs` enforces:
 the YAML subset round-trips and refuses what it cannot read; the schema and the validator agree on
 fields, shapes, joins, cells and actors, and store no glyph; a paper starts with an empty table; under
 an empty table the author can run every command and a model none (ruled 2026-12-12); a
 set cell wins, `allow-with-reason` refuses without a reason; a pack joins by federation unless told
 otherwise and compose needs a host; an unknown flag or field is refused; every run against a paper
-is one log line with its actor, outcome and table hash. No interface exists yet, and no command
-reads a kernel's claims: resolving claim references is the next command set.
+is one log line with its actor, outcome and table hash; `paper check` resolves every claim and
+fixed-statement reference at its kernel's pin, fails on one a moved pin removed, and fails rather
+than passes on one it cannot read. Its id reader matched PyYAML on all four live files (The_Race
+and A_Thermodynamic_Trap claims and banks, read 2026-12-12). No interface exists yet, and no
+command yet adds units or orders them.
 
 ## Specified, not built
 

@@ -28,7 +28,8 @@
           "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
           "pin": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
           "entry": { "type": "string", "minLength": 1 },
-          "shape": { "enum": ["single", "bottom-up", "top-down"] }
+          "shape": { "enum": ["single", "bottom-up", "top-down"] },
+          "bank": { "type": "string", "minLength": 1, "description": "phrasing bank inside the kernel; phrasing/bank.yaml when absent" }
         }
       }
     },
