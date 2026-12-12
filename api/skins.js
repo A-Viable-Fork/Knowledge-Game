@@ -52,7 +52,7 @@ export const SKINS = [
       },
       dark: {
         paper: "#12140f", ink: "#f1efe8", "ink-muted": "#b7b3a6", line: "#33362c", "card-bg": "#1b1e17",
-        focus: "#7aa2ff", danger: "#b3392c", "on-accent": "#ffffff",
+        focus: "#7aa2ff", danger: "#b3392c", "on-accent": "#12140f",
         "grade-ungraded": "#9a9a94", "grade-asserted": "#8a8f98", "grade-supported": "#5f8fae",
         "grade-corroborated": "#3f7fae", "grade-checked": "#2c8a5f", "grade-independently-rechecked": "#1f6f4a",
         "grade-constitutive": "#6a4fae",
