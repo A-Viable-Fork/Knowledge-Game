@@ -16,6 +16,9 @@
 //   skin.variants; highContrastFailures(tokens) -> the pairs under the floor. SYSTEM_COLOR_TOKENS maps
 //   every colour role to a CSS system colour for forced-colours mode. contrastRatio, relativeLuminance,
 //   hexToRgb, rgbToHex and mixHex are the colour arithmetic these use.
+//   applyPresets(tokens, {density, motion}) -> the tokens under a DENSITY_PRESETS density and a
+//   MOTION_PRESETS motion, plus the PRESET_ROLES properties; motionPresetFailures(tokens, motion) ->
+//   the duration tokens that motion leaves too long; durationMs(value) -> milliseconds or null.
 // Invariant: PURE. No DOM, no storage, no network; applying a skin's tokens to the document is
 //   periphery/skin-apply.js's job, never this module's. build/check-skins.mjs imports this registry
 //   directly (the same object the runtime applies), never a parallel description of it, so the check
@@ -216,3 +219,56 @@ export const SYSTEM_COLOR_TOKENS = {
   ...Object.fromEntries(GRADE_ROLES.map((r) => [r, "CanvasText"])),
   "focus-ring-shadow": "none",
 };
+
+// ---- density and motion presets (layered over any skin, its high-contrast variant included) ----
+// Density scales card-padding and adds space-scale, which app/style.css multiplies into the spacing
+// between blocks. Motion "full" keeps the skin's durations; "reduced" caps every duration token at
+// REDUCED_MOTION_MAX_MS and the stylesheet stops movement (data-motion="reduced"); "none" sets every
+// duration token to 0ms and the stylesheet turns transitions off. A duration token is any token whose
+// value is a CSS time, so a skin that adds one more duration is covered without a list to update.
+
+export const DENSITY_PRESETS = { compact: 0.75, regular: 1, comfortable: 1.25 };
+export const MOTION_PRESETS = ["full", "reduced", "none"];
+export const PRESET_ROLES = ["space-scale"];
+export const REDUCED_MOTION_MAX_MS = 100;
+
+export function durationMs(value) {
+  const m = /^\s*(\d*\.?\d+)(ms|s)\s*$/.exec(String(value));
+  if (!m) return null;
+  return parseFloat(m[1]) * (m[2] === "s" ? 1000 : 1);
+}
+
+function scaleLengths(value, factor) {
+  return String(value).trim().split(/\s+/).map((part) => {
+    const m = /^(-?\d*\.?\d+)([a-z%]*)$/i.exec(part);
+    if (!m) return part;
+    const n = Math.round(parseFloat(m[1]) * factor * 1000) / 1000;
+    return `${n}${m[2]}`;
+  }).join(" ");
+}
+
+export function applyPresets(tokens, { density = "regular", motion = "full" } = {}) {
+  const factor = Object.prototype.hasOwnProperty.call(DENSITY_PRESETS, density) ? DENSITY_PRESETS[density] : 1;
+  const mode = MOTION_PRESETS.includes(motion) ? motion : "full";
+  const out = { ...tokens, "space-scale": String(factor) };
+  if (factor !== 1) out["card-padding"] = scaleLengths(tokens["card-padding"], factor);
+  for (const [role, value] of Object.entries(tokens)) {
+    const ms = durationMs(value);
+    if (ms === null) continue;
+    if (mode === "none") out[role] = "0ms";
+    else if (mode === "reduced" && ms > REDUCED_MOTION_MAX_MS) out[role] = `${REDUCED_MOTION_MAX_MS}ms`;
+  }
+  return out;
+}
+
+// the duration tokens a motion preset leaves too long: above zero for "none", above the cap for
+// "reduced"; "full" refuses nothing
+export function motionPresetFailures(tokens, motion) {
+  const limit = motion === "none" ? 0 : motion === "reduced" ? REDUCED_MOTION_MAX_MS : Infinity;
+  const out = [];
+  for (const [role, value] of Object.entries(tokens)) {
+    const ms = durationMs(value);
+    if (ms !== null && ms > limit) out.push({ role, value });
+  }
+  return out;
+}

@@ -199,8 +199,8 @@ body { padding-bottom: calc(3.4rem + env(safe-area-inset-bottom, 0)); }
 }
 
 /* Menu page (Phase KG-7): everything not always-visible, one tap away. */
-.menu-screen { max-width: 640px; margin: 0 auto; padding: 1rem 1.1rem; }
-.menu-list { list-style: none; padding: 0; margin: 0.6rem 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.menu-screen { max-width: 640px; margin: 0 auto; padding: calc(1rem * var(--space-scale, 1)) 1.1rem; }
+.menu-list { list-style: none; padding: 0; margin: 0.6rem 0; display: flex; flex-direction: column; gap: calc(0.5rem * var(--space-scale, 1)); }
 .menu-list button {
   width: 100%;
   text-align: left;
@@ -218,10 +218,10 @@ body { padding-bottom: calc(3.4rem + env(safe-area-inset-bottom, 0)); }
 .feed {
   max-width: 640px;
   margin: 0 auto;
-  padding: 1rem 1rem 4rem;
+  padding: calc(1rem * var(--space-scale, 1)) 1rem 4rem;
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: calc(0.85rem * var(--space-scale, 1));
 }
 .feed-status { color: var(--ink-muted); padding: 2rem 0; text-align: center; }
 
@@ -240,6 +240,10 @@ body { padding-bottom: calc(3.4rem + env(safe-area-inset-bottom, 0)); }
 @media (prefers-reduced-motion: reduce) {
   .card { transition: none; }
 }
+/* The motion presets (api/skins.js applyPresets, set by periphery/skin-apply.js): reduced stops what
+   moves and keeps short colour fades; none stops every transition, and its duration tokens are 0ms. */
+:root[data-motion="reduced"] .app-header { transition: none; }
+:root[data-motion="none"] .app-header, :root[data-motion="none"] .card { transition: none; }
 
 .card-top { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 
@@ -413,6 +417,10 @@ body { padding-bottom: calc(3.4rem + env(safe-area-inset-bottom, 0)); }
 .skin-swatch-grades { display: flex; gap: 0.15rem; }
 .skin-swatch-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; display: inline-block; }
 .skin-swatch-accent { width: 1rem; height: 1rem; border-radius: 50%; display: inline-block; }
+.skin-presets { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 0.8rem; }
+.skin-preset { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; }
+.skin-preset-label { color: var(--ink-muted); }
+.skin-preset select { font: inherit; padding: 0.3rem 0.5rem; border-radius: var(--radius); border: 1px solid var(--line); background: var(--card-bg); color: var(--ink); min-height: 44px; }
 
 /* Sync state (Phase KG-7: inline in the slim bar's header row, not its own block) */
 .sync-state {

@@ -3,10 +3,14 @@
 //   variant's real tokens, never a separate description of them.
 // Contract: renderSkinPicker(container, { currentSkin, onChange }). onChange(skinId) persists the
 //   choice and re-applies it instantly (periphery/app.js wires the actual DOM application).
+//   Under the skins, a density and a motion select offer api/skins.js's DENSITY_PRESETS and
+//   MOTION_PRESETS and apply the choice at once through periphery/skin-apply.js's setPresets (kept for
+//   the session; nothing here persists it).
 // Invariant: the preview swatches are the skin's own api/skins.js token values, read directly, so a
 //   drift between a skin's real colors and its preview is structurally impossible.
 "use strict";
-import { SKINS } from "../api/skins.js";
+import { SKINS, DENSITY_PRESETS, MOTION_PRESETS } from "../api/skins.js";
+import { getPresets, setPresets } from "./skin-apply.js";
 
 function el(tag, attrs, ...children) {
   const node = document.createElement(tag);
@@ -20,6 +24,24 @@ function el(tag, attrs, ...children) {
     node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
   }
   return node;
+}
+
+const PRESET_LABELS = {
+  compact: "Compact", regular: "Regular", comfortable: "Comfortable",
+  full: "Full", reduced: "Reduced", none: "None",
+};
+
+function renderPresetSelect(label, key, values, current) {
+  return el(
+    "label",
+    { class: "skin-preset" },
+    el("span", { class: "skin-preset-label" }, label),
+    el(
+      "select",
+      { name: `skin-preset-${key}`, onchange: (e) => setPresets({ [key]: e.target.value }) },
+      ...values.map((v) => el("option", { value: v, selected: v === current ? true : undefined }, PRESET_LABELS[v] || v))
+    )
+  );
 }
 
 const GRADE_ROLES = [
@@ -67,6 +89,12 @@ export function renderSkinPicker(container, { currentSkin, onChange }) {
             renderSwatchRow(skin.variants.light)
           )
         )
+      ),
+      el(
+        "div",
+        { class: "skin-presets" },
+        renderPresetSelect("Density", "density", Object.keys(DENSITY_PRESETS), getPresets().density),
+        renderPresetSelect("Motion", "motion", MOTION_PRESETS, getPresets().motion)
       )
     )
   );
