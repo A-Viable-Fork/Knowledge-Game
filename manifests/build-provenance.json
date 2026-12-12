@@ -1,13 +1,13 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "45aa3aabcdcafa5a4013fccff5f5abcc971f874e",
+  "source_commit": "e04d3af2162cbe098632cbb580802152fe77fb1f",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "4d6e373f2910a8ce47ddc3c8f35623ef0a7ca0c62f115c729167d5c4bdb999bf",
+  "artifact_hash": "b69bf040b8e51cb4f7e9fabbf879504d2eb22f0ce5fdc98bcfeda45798ec606b",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
@@ -339,7 +339,8 @@
     "native/crates/atlas-theme/Cargo.toml": "b35e70d80935faff99ae3099cc567017421a9b5e42b438697784b0b8bd335520",
     "native/crates/atlas-theme/src/conformance.rs": "c1716b82e87f7ec0b2336521057d1c3731af1f25ca7cc676f7089eb2982f8e7c",
     "native/crates/atlas-theme/src/glow.rs": "c2371a663992c53b4d73e52c043c79c48ad857ed03abe970036f96a3b9fe203d",
-    "native/crates/atlas-theme/src/lib.rs": "8aa2a84a6ac1932e9be404bfb5a365302917cdb3dfa0670350400cbbe02a5a3a",
+    "native/crates/atlas-theme/src/islands.rs": "7c5e8f1f4059121a7e482cc0f0eda7a701ca38847a3588a45c2a756a32f7109f",
+    "native/crates/atlas-theme/src/lib.rs": "42ec405306f77cb742c7bf6d9836fe234c9d467ef4a3300205379efb02202b39",
     "native/crates/atlas-theme/src/marks.rs": "80489f7a91c849261542876c495fd93801d06bbf575ce8ea05759feac9734240",
     "native/crates/atlas-theme/src/ornament.rs": "f8373fae6c216f08492fcd3e0bb80405b1d13cc1431657c4a0775ef1402f3a28",
     "native/crates/atlas-theme/src/registry.rs": "9a159976b1203673e6b6409047a21c7141e912c2520111e4450b1784c5f03c9a",
@@ -357,6 +358,7 @@
     "native/crates/atlas-theme/tests/fixtures/reduced-motion-flow.json": "970141cd1b7969e819cb236137a018c535aabedea80741dc521180915629a87d",
     "native/crates/atlas-theme/tests/fixtures/reduced-motion-pulse.json": "04707d67e81e94f0b5e43d2695093045618f121f42c054e8a85726e135d1376a",
     "native/crates/atlas-theme/tests/fixtures/theme-matches-state-field.rs.txt": "dca9c380729e6ffce7be24f06853cc95bb2618ed37574b510a934fc5bcfca1fb",
+    "native/crates/atlas-theme/tests/islands.rs": "bdd470b712c19ebe35d236789639538cb4e0888126711d1dd87e0d5452eafeca",
     "native/crates/atlas-theme/tests/ornament.rs": "87387f7577b4cd03bdb06becc4a7affc4d819ed20090ffea992b2997f38a8cf3",
     "native/crates/atlas-theme/tests/support.rs": "bb9bdcab9a0080d9cf7e3289c0481c80ec2c47386985352b385b11cc4277b775",
     "native/crates/atlas-theme/tests/themes.rs": "464a72bc7ee1f6664fa461f89334278c8efe0c22b6d7a3b34ffb569bfd8012f9",
