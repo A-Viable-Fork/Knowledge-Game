@@ -759,7 +759,8 @@ cross-kernel edges resolve, subclaim nesting, and a claim's glyph or held flag m
 or footprint, `tests/state_invariance.rs`; prefixed ids such as `race-p1:Q1` never collide,
 `tests/ids.rs`; and, since P1 of the scout build plan, the theme checks T1, T2, T5, T6 and T7 with
 a broken fixture each, the arm dust held to the output recorded before it left the core, and the
-per-galaxy theme choice) and the `--screenshot` run under software Vulkan. Since
+per-galaxy theme choice; since P2, the contrast check T3 over both installed themes, `galaxy` and
+`star-chart`, with the galaxy theme's 30 known shortfalls held in a baseline that may only shrink) and the `--screenshot` run under software Vulkan. Since
 2026-12-11 the `native` job in `.github/workflows/ci.yml` runs the tests, builds the app and renders
 one settled frame on Mesa lavapipe; all three ran green in a container that day on rustc 1.97.0
 with `--ignore-rust-version`, while the job pins 1.97.1. No CI run of that job has been seen yet,
