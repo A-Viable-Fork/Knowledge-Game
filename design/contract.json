@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "marks": {
+    "states": {
+      "read": {
+        "shape": "disc",
+        "means": "a claim read at its source"
+      },
+      "secondary": {
+        "shape": "half-disc",
+        "means": "a claim taken from a secondary source"
+      },
+      "conjecture": {
+        "shape": "ring",
+        "means": "a claim put forward and not yet checked"
+      },
+      "killed": {
+        "shape": "cross",
+        "means": "a claim ruled dead, kept on the record"
+      },
+      "question": {
+        "shape": "diamond",
+        "means": "a unit that asks rather than claims"
+      }
+    },
+    "held": {
+      "shape": "outer-ring",
+      "means": "drawn around any claim held in the private view"
+    },
+    "killed": {
+      "halo_dim": 0.4,
+      "core_dim": 1.0,
+      "text_dimmed": false,
+      "hidden_in_public": false
+    },
+    "shapes": {
+      "disc": {
+        "r": 0.91
+      },
+      "half-disc": {
+        "inner": 0.67,
+        "outer": 0.95,
+        "fill_r": 0.91,
+        "filled_half": "left"
+      },
+      "ring": {
+        "inner": 0.67,
+        "outer": 0.95
+      },
+      "cross": {
+        "half_width": 0.175,
+        "r": 0.92
+      },
+      "outer-ring": {
+        "inner": 0.83,
+        "outer": 0.97
+      },
+      "diamond": {
+        "inner": 0.67,
+        "outer": 0.95
+      }
+    }
+  },
+  "contrast": {
+    "text": 4.5,
+    "large_text": 3.0,
+    "mark": 3.0,
+    "high_contrast_text": 7.0,
+    "tint_state_delta_e": 15.0
+  },
+  "commands": [
+    {
+      "id": "palette",
+      "key": "P",
+      "name": "Command palette",
+      "about": "open or close this list",
+      "surfaces": [
+        "atlas"
+      ]
+    },
+    {
+      "id": "fly-to",
+      "key": "/",
+      "name": "Fly to a claim",
+      "about": "search claims by id or words, then fly to one",
+      "surfaces": [
+        "atlas"
+      ]
+    },
+    {
+      "id": "open-card",
+      "key": "C",
+      "name": "Open card",
+      "about": "open the card of the claim in focus",
+      "surfaces": [
+        "atlas"
+      ]
+    },
+    {
+      "id": "underground",
+      "key": "U",
+      "name": "Support lines",
+      "about": "turn the underground support layer on or off",
+      "surfaces": [
+        "atlas"
+      ]
+    },
+    {
+      "id": "switch-theme",
+      "key": "T",
+      "name": "Switch theme",
+      "about": "move to the next theme",
+      "surfaces": [
+        "atlas"
+      ]
+    }
+  ]
+}
