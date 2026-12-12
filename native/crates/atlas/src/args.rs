@@ -5,13 +5,15 @@
 
 use std::path::PathBuf;
 
-pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-motion]
+pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-motion] [--theme-settings FILE]
       [--screenshot OUT.png [--zoom K] [--size WxH]] [--sweep OUT.csv]
 
   --kernels DIR       load every *.json in DIR (default: the bundled invented fixture)
   --claim ID          arrive at claim ID at level 3 with its card open
   --os                start in OS mode (private kernels, killed claims, held rings)
   --reduced-motion    no parallax, no pulse, cuts instead of flights
+  --theme-settings F  your theme choices: default theme, by domain, by kernel, your own
+                      star shapes (JSON, keyed by document id)
   --screenshot OUT    render one settled frame to OUT and exit
   --zoom K            camera zoom in screen pixels per world unit (with --screenshot)
   --size WxH          window size in logical pixels (default 1600x900)
@@ -25,6 +27,7 @@ pub struct Args {
     pub claim: Option<String>,
     pub os: bool,
     pub reduced_motion: bool,
+    pub theme_settings: Option<PathBuf>,
     pub screenshot: Option<PathBuf>,
     pub zoom: Option<f32>,
     pub size: Option<(u32, u32)>,
@@ -43,6 +46,7 @@ impl Args {
                 "--claim" => a.claim = Some(need(&mut it, &f)?),
                 "--os" => a.os = true,
                 "--reduced-motion" => a.reduced_motion = true,
+                "--theme-settings" => a.theme_settings = Some(need(&mut it, &f)?.into()),
                 "--screenshot" => a.screenshot = Some(need(&mut it, &f)?.into()),
                 "--sweep" => a.sweep = Some(need(&mut it, &f)?.into()),
                 "--quant-step" => {

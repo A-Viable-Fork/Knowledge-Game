@@ -753,16 +753,22 @@ Moved here from the README, which now describes the design only.
 ## The native Atlas starfield (`native/`), as of 2026-12-11
 
 `native/` is a Cargo workspace on Bevy 0.20.1 that renders kernels in the provisional Atlas kernel
-format as a zoomable starfield. What its own checks enforce: `cargo test -p atlas-core` (kernel
+format as a zoomable starfield. What its own checks enforce: `cargo test -p atlas-core -p atlas-theme` (kernel
 parsing and rejection, bit-for-bit layout determinism, adding a kernel moves no existing node,
 cross-kernel edges resolve, subclaim nesting, and a claim's glyph or held flag moves no star, run
-or footprint, `tests/state_invariance.rs`) and the `--screenshot` run under software Vulkan. Since
+or footprint, `tests/state_invariance.rs`; prefixed ids such as `race-p1:Q1` never collide,
+`tests/ids.rs`; and, since P1 of the scout build plan, the theme checks T1, T2, T5, T6 and T7 with
+a broken fixture each, the arm dust held to the output recorded before it left the core, and the
+per-galaxy theme choice) and the `--screenshot` run under software Vulkan. Since
 2026-12-11 the `native` job in `.github/workflows/ci.yml` runs the tests, builds the app and renders
 one settled frame on Mesa lavapipe; all three ran green in a container that day on rustc 1.97.0
 with `--ignore-rust-version`, while the job pins 1.97.1. No CI run of that job has been seen yet,
 and GitHub Actions on the owner's account has been held for billing since October (a hold reported
 for the private repositories; this one is public), so until a run is seen green the check of record
-is a local `cargo test -p atlas-core`. Its frame rate on the target GPU is unmeasured: this
+is a local `cargo test -p atlas-core -p atlas-theme`. Star shapes (disc, half-filled disc, ring,
+cross, diamond, outer ring) were seen apart on a lavapipe frame at claim zoom; below about eight
+pixels a star's core is too small for its shape to read, and its colour and glow carry it, which
+T6 does not yet test. Its frame rate on the target GPU is unmeasured: this
 container renders with Mesa lavapipe, which shows layout and not speed. The kernel format it reads
 defines a claim and link shape outside `vendor/kernel/schema/`, which G0-2 forbids; that conflict
 awaits a ruling and is named in `native/README.md`.

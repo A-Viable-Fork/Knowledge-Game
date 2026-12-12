@@ -77,6 +77,19 @@ fn main() {
     }
 
     let mut ui = Ui { os: args.os, reduced_motion: args.reduced_motion, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), ..default() };
+    let settings = match &args.theme_settings {
+        None => atlas_theme::Settings::default(),
+        Some(p) => match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("atlas: theme settings {}: {e}", p.display());
+                ui.notices.push(format!("Theme settings not used ({e}); using the default theme"));
+                atlas_theme::Settings::default()
+            }
+        },
+    };
+    let (themes, notes) = Themes::new(settings);
+    ui.notices.extend(notes);
     let mut cam = overview(&atlas, ui.os, &vp);
     if let Some(id) = &args.claim {
         match atlas.index.get(id).copied() {
@@ -136,7 +149,8 @@ fn main() {
         ..default()
     }))
     .add_plugins(EguiPlugin::default())
-    .insert_resource(ClearColor(BG))
+    .insert_resource(ClearColor(col(themes.sky.sky.background)))
+    .insert_resource(themes)
     .insert_resource(AtlasRes(atlas))
     .insert_resource(cam)
     .insert_resource(vp)
@@ -160,6 +174,7 @@ fn main() {
             input::camera_input,
             input::advance_flight,
             input::apply_camera,
+            scene::resolve_themes,
             scene::spawn_galaxies,
             scene::update_text,
             scene::update_stars,

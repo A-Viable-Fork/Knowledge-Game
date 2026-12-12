@@ -126,10 +126,10 @@ jobs:
           path: .
 
   native:
-    # The native Atlas starfield (native/), SK-32: the atlas-core tests, the app build, and one
+    # The native Atlas starfield (native/), SK-32: the atlas-core and atlas-theme tests, the app build, and one
     # settled frame on Mesa lavapipe under Xvfb, which shows layout and not speed. Independent of the
     # node suite above; a red run here blocks a merge like any node check. Until a run is seen green,
-    # the status ledger names a local `cargo test -p atlas-core` as the check of record.
+    # the status ledger names a local `cargo test -p atlas-core -p atlas-theme` as the check of record.
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -144,8 +144,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libx11-dev libxcursor-dev libxrandr-dev libxi-dev mesa-vulkan-drivers libvulkan1 xvfb
-      - name: atlas-core tests
-        run: cargo test -p atlas-core --locked
+      - name: atlas-core and atlas-theme tests
+        run: cargo test -p atlas-core -p atlas-theme --locked
       - name: build the app
         run: cargo build --release -p atlas --locked
       - name: one settled frame on lavapipe

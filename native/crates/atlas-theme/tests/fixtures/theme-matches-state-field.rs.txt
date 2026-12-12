@@ -1,0 +1,8 @@
+// A broken theme for the T2 check: it reads the claim's recorded field instead of its state.
+// Never compiled; the seam test must flag it.
+fn colour(c: &Claim) -> u32 {
+    match c.glyph {
+        Glyph::Read => 0x7ff0e6,
+        _ => 0xff5d5d,
+    }
+}

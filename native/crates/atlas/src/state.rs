@@ -7,27 +7,57 @@
 use atlas_core::layout::{CPL, Fonts, SZ};
 use atlas_core::world::{Atlas, ClaimKey};
 use atlas_core::zoom;
+use atlas_theme::{Colour, Registry, Settings, Theme, resolve};
 use bevy::prelude::*;
 
-pub const BG: Color = Color::srgb(0.027, 0.043, 0.110);
-
-pub fn hex(h: u32) -> Color {
-    Color::srgb_u8((h >> 16) as u8, (h >> 8) as u8, h as u8)
+/// A theme colour as Bevy draws it, exactly as the theme file wrote it.
+pub fn col(c: Colour) -> Color {
+    match c {
+        Colour::U8([r, g, b]) => Color::srgb_u8(r, g, b),
+        Colour::F([r, g, b]) => Color::srgb(r, g, b),
+    }
 }
-pub const INK: u32 = 0xeef2ff;
-pub const MUTED: u32 = 0xa7b0d6;
-pub const HEADING: u32 = 0x8fb8ff;
-pub const SUMMARY: u32 = 0xdfe6ff;
-pub const PROSE: u32 = 0xc9d0ee;
-pub const HELD: u32 = 0xff7aa8;
 
-pub fn glyph_hex(g: atlas_core::kernel::Glyph) -> u32 {
-    use atlas_core::kernel::Glyph::*;
-    match g {
-        Read => 0x7ff0e6,
-        Secondary => 0xf5c76a,
-        Conjecture => 0xb9a3ff,
-        Killed => 0xff5d5d,
+/// The installed themes, the user's choices, and the theme each galaxy resolved to. The sky
+/// (background, panels, the space between galaxies) uses the user's default theme.
+#[derive(Resource)]
+pub struct Themes {
+    pub registry: Registry,
+    pub settings: Settings,
+    pub sky: Theme,
+    pub per_galaxy: Vec<Theme>,
+}
+
+impl Themes {
+    pub fn new(settings: Settings) -> (Self, Vec<String>) {
+        let registry = Registry::builtin();
+        let mut notes = Vec::new();
+        let sky = match settings.default_theme.as_deref() {
+            Some(n) => registry.get(n).cloned().unwrap_or_else(|| {
+                notes.push(format!("Theme {n} is not installed; using {}", registry.default_theme().name));
+                registry.default_theme().clone()
+            }),
+            None => registry.default_theme().clone(),
+        };
+        (Themes { registry, settings, sky, per_galaxy: Vec::new() }, notes)
+    }
+
+    pub fn of(&self, galaxy: usize) -> &Theme {
+        self.per_galaxy.get(galaxy).unwrap_or(&self.sky)
+    }
+
+    /// Resolve a theme for each galaxy added since the last call. A choice that cannot be honoured
+    /// falls back to the sky theme, and the reason comes back as a notice.
+    pub fn catch_up(&mut self, a: &Atlas) -> Vec<String> {
+        let mut notes = Vec::new();
+        for g in &a.galaxies[self.per_galaxy.len().min(a.galaxies.len())..] {
+            let t = resolve(&self.registry, &self.settings, &g.kernel.document).unwrap_or_else(|e| {
+                notes.push(e);
+                self.sky.clone()
+            });
+            self.per_galaxy.push(t);
+        }
+        notes
     }
 }
 

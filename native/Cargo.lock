@@ -408,8 +408,10 @@ name = "atlas"
 version = "0.1.0"
 dependencies = [
  "atlas-core",
+ "atlas-theme",
  "bevy",
  "bevy_egui",
+ "serde_json",
 ]
 
 [[package]]
@@ -419,6 +421,15 @@ dependencies = [
  "serde",
  "serde_json",
  "ttf-parser",
+]
+
+[[package]]
+name = "atlas-theme"
+version = "0.1.0"
+dependencies = [
+ "atlas-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
