@@ -5,6 +5,8 @@ use atlas_core::layout::Fonts;
 use atlas_core::text::Measure;
 
 pub const FIXTURE: &str = include_str!("../../../../assets/kernels/sample-kernel-invented.json");
+/// The fixture's generated standing input (SK-31): without it no fixture claim is killed.
+pub const STANDING: &str = include_str!("../../../../assets/kernels/sample-kernel-invented.standing.json");
 pub const GALAXY: &str = include_str!("../../../../assets/themes/galaxy.json");
 
 pub fn fonts() -> Fonts {
@@ -40,6 +42,17 @@ pub fn golden_set() -> Vec<String> {
     let mut v = vec![FIXTURE.to_string()];
     v.extend((1..=9).map(|n| invented(&format!("INV{n}"), n)));
     v
+}
+
+/// The golden set loaded as the app loads it: the fixture's standing input first, then each kernel.
+pub fn golden_atlas() -> atlas_core::world::Atlas {
+    let f = fonts();
+    let mut a = atlas_core::world::Atlas::default();
+    a.add_standing("fixture.standing.json", STANDING).unwrap();
+    for (i, t) in golden_set().iter().enumerate() {
+        a.add(&format!("k{i}"), t, &f).unwrap();
+    }
+    a
 }
 
 pub fn fnv(h: &mut u64, x: f32) {

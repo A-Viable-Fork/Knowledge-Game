@@ -3,9 +3,13 @@
 //   ambiguous.
 // Contract: `parse_kernel(text)` returns `Ok(Loaded { kernel, warnings })` or `Err(KernelError)`
 //   whose message names the first violation; it never panics on any input text.
+//   `parse_standing(text)` reads a generated standing input and `apply_standing` joins it to a
+//   parsed kernel, refusing a file for another kernel or one that names a claim the kernel lacks.
 // Invariant: a kernel that parses has unique claim ids, every unit and summary reference and every
 //   consists_of reference resolves inside the kernel, and the consists_of graph is acyclic; edges
-//   may name claims outside the kernel (resolved later, across kernels).
+//   may name claims outside the kernel (resolved later, across kernels). Under the SK-31 ruling the
+//   file's `glyph` is a grade written into the file: it is still parsed, so a bad value is still a
+//   format error, but nothing outside this module reads it; standing comes from the generated input.
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -126,6 +130,24 @@ pub enum Glyph {
     Killed,
 }
 
+/// A claim's standing as the gate reports it: what the kernel's author cannot write. A claim with no
+/// standing entry stands, and its display state repeats its mark (SK-31 ruling, 2026-12-11).
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[serde(rename_all = "lowercase")]
+pub enum Standing {
+    Conjecture,
+    Killed,
+}
+
+impl Standing {
+    pub fn name(self) -> &'static str {
+        match self {
+            Standing::Conjecture => "conjecture",
+            Standing::Killed => "killed",
+        }
+    }
+}
+
 impl Kind {
     pub fn name(self) -> &'static str {
         match self {
@@ -172,7 +194,13 @@ pub struct Claim {
     pub text: String,
     pub kind: Kind,
     pub mark: Mark,
-    pub glyph: Glyph,
+    /// The provisional format's stored grade (SK-31). Parsed and validated, read by nothing outside
+    /// this module; removed from the format when epistack's record type is vendored.
+    #[serde(default)]
+    pub glyph: Option<Glyph>,
+    /// Joined from the generated standing input by `apply_standing`; never read from the kernel file.
+    #[serde(skip)]
+    pub standing: Option<Standing>,
     #[serde(default)]
     pub receipt: Option<Receipt>,
     #[serde(default)]
@@ -206,6 +234,52 @@ impl std::error::Error for KernelError {}
 
 fn err<T>(m: impl Into<String>) -> Result<T, KernelError> {
     Err(KernelError { message: m.into() })
+}
+
+/// A generated standing input for one kernel: kept apart from the authored kernel file and marked
+/// as generated, until the gate's own output reaches `native/` through epistack's record type.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct StandingInput {
+    pub generated: bool,
+    pub generator: String,
+    /// the document id of the kernel this standing belongs to
+    pub kernel: String,
+    pub standing: BTreeMap<String, Standing>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// The file name that marks a standing input; `x.standing.json` belongs beside the kernel `x.json`.
+pub const STANDING_SUFFIX: &str = ".standing.json";
+
+pub fn parse_standing(text: &str) -> Result<StandingInput, KernelError> {
+    let s: StandingInput = match serde_json::from_str(text) {
+        Ok(s) => s,
+        Err(e) => return err(format!("not a standing input: {e}")),
+    };
+    if !s.generated {
+        return err("a standing input must say generated: true; standing is never authored");
+    }
+    if s.kernel.trim().is_empty() {
+        return err("a standing input names no kernel");
+    }
+    Ok(s)
+}
+
+/// Joins `s` to `k`: every claim named gets its standing, every other claim has none.
+pub fn apply_standing(k: &mut Kernel, s: &StandingInput) -> Result<(), KernelError> {
+    if s.kernel != k.document.id {
+        return err(format!("standing input is for kernel {}, not {}", s.kernel, k.document.id));
+    }
+    for id in s.standing.keys() {
+        if !k.claims.iter().any(|c| &c.id == id) {
+            return err(format!("standing input names claim {id}, which kernel {} does not define", k.document.id));
+        }
+    }
+    for c in &mut k.claims {
+        c.standing = s.standing.get(&c.id).copied();
+    }
+    Ok(())
 }
 
 /// A parsed kernel and the warnings its validation raised (ambiguities that did not block loading).
@@ -328,6 +402,25 @@ mod tests {
         assert_eq!(l.kernel.claims.len(), 11);
         assert!(l.kernel.document.extra.contains_key("note_for_readers"), "unknown fields are kept");
         assert!(l.warnings.iter().any(|w| w.contains("LH-USEFUL")), "orphan claim is reported: {:?}", l.warnings);
+    }
+
+    #[test]
+    fn standing_joins_and_refuses_strangers() {
+        let mut k = parse_kernel(FIXTURE).unwrap().kernel;
+        let s = parse_standing(r#"{"generated":true,"generator":"t","kernel":"invented-lighthouse","standing":{"LH-PROSE":"killed"}}"#).unwrap();
+        apply_standing(&mut k, &s).unwrap();
+        assert_eq!(k.claims.iter().filter(|c| c.standing.is_some()).count(), 1);
+        let other = parse_standing(r#"{"generated":true,"generator":"t","kernel":"elsewhere","standing":{}}"#).unwrap();
+        assert!(apply_standing(&mut k, &other).unwrap_err().message.contains("not invented-lighthouse"));
+        let stranger = parse_standing(r#"{"generated":true,"generator":"t","kernel":"invented-lighthouse","standing":{"NOPE":"killed"}}"#).unwrap();
+        assert!(apply_standing(&mut k, &stranger).unwrap_err().message.contains("NOPE"));
+        for (text, needle) in [
+            (r#"{"generated":false,"generator":"t","kernel":"k","standing":{}}"#, "generated: true"),
+            (r#"{"generated":true,"generator":"t","kernel":"k","standing":{"X":"secondary"}}"#, "not a standing input"),
+            (r#"{"generated":true,"generator":"t","kernel":" ","standing":{}}"#, "names no kernel"),
+        ] {
+            assert!(parse_standing(text).unwrap_err().message.contains(needle), "{text}");
+        }
     }
 
     #[test]

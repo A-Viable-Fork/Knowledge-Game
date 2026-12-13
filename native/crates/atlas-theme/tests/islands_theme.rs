@@ -217,12 +217,7 @@ fn a_tint_equal_to_a_state_colour_is_refused_with_the_pair_named() {
 // E3: text over land ------------------------------------------------------------------------------
 
 fn atlas() -> Atlas {
-    let f = fonts();
-    let mut a = Atlas::default();
-    for (i, t) in golden_set().iter().enumerate() {
-        a.add(&format!("k{i}"), t, &f).unwrap();
-    }
-    a
+    common::golden_atlas()
 }
 
 /// Text, mark and panel findings with the support layer switched on, as tests/contrast.rs counts them.

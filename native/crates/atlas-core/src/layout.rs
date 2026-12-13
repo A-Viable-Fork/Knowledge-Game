@@ -343,7 +343,7 @@ pub fn layout_galaxy(k: &Kernel, fonts: &Fonts) -> GalaxyLayout {
                 hits.push((4u8, Rect { x: x + ind - s4 * 2.0, y: by, w: s4 * CPL * 0.85 - ind + s4 * 2.0, h }, ci));
                 let ms = s4 * META_SCALE;
                 let c = &k.claims[ci];
-                let meta = format!("{} \u{b7} {}", c.id, c.glyph.name());
+                let meta = format!("{} \u{b7} {}", c.id, crate::state::claim_state(c).name());
                 let mw = fonts.text.width(&meta, ms);
                 runs.push(Run { level: 4, part: Some(pi), x: x + s4 * CPL * 0.88, y: by + s4 * 0.2, w: mw, size: ms, face: Face::Text, text: meta, role: Role::Meta(ci) });
                 extent[4] = extent[4].union(Rect { x: x + s4 * CPL * 0.88, y: by, w: mw, h: ms * LH });

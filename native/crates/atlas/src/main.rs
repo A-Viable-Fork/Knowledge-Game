@@ -61,7 +61,8 @@ fn main() {
     for (name, text) in source.list() {
         match text {
             Ok(t) => {
-                if let Err(e) = atlas.add(&name, &t, &fonts) {
+                let r = if io::is_standing(&name) { atlas.add_standing(&name, &t) } else { atlas.add(&name, &t, &fonts).map(|_| ()) };
+                if let Err(e) = r {
                     eprintln!("skipped {name}: {e}");
                 }
             }
@@ -75,6 +76,9 @@ fn main() {
         for w in &g.warnings {
             eprintln!("{}: {w}", g.source);
         }
+    }
+    for (kernel, (src, _)) in &atlas.standing {
+        eprintln!("{src}: no kernel {kernel} was loaded, so this standing input joined nothing");
     }
 
     let mut ui = Ui { os: args.os, reduced_motion: args.reduced_motion, underground: args.support, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), palette: args.palette, search: args.search.clone().unwrap_or_default(), ..default() };

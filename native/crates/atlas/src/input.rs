@@ -138,6 +138,13 @@ pub fn camera_input(
     for d in drops.read() {
         if let FileDragAndDrop::DroppedFile { path_buf, .. } = d {
             for (name, text) in FileSource(path_buf.clone()).list() {
+                if crate::io::is_standing(&name) {
+                    match text.and_then(|t| atlas.0.add_standing(&name, &t)) {
+                        Ok(()) => ui.notices.push(format!("Holding {name} for its kernel")),
+                        Err(e) => ui.notices.push(format!("Skipped {name}: {e}")),
+                    }
+                    continue;
+                }
                 let r = text.and_then(|t| atlas.0.add(&name, &t, &fonts.measure));
                 match r {
                     Ok(gi) => {

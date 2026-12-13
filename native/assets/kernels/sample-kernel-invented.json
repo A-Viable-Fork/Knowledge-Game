@@ -61,7 +61,7 @@
     "receipt": null, "consists_of": [] },
   { "id": "LH-LEDGER", "text": "A logbook should be read as a ledger, open to correction.", "kind": "rightness", "mark": "inferred", "glyph": "conjecture",
     "receipt": null, "consists_of": [] },
-  { "id": "LH-PROSE", "text": "The keeper's sentences are plain and good.", "kind": "expression", "mark": "read", "glyph": "secondary",
+  { "id": "LH-PROSE", "text": "The keeper's sentences are plain and good.", "kind": "expression", "mark": "secondary", "glyph": "secondary",
     "receipt": null, "consists_of": [] },
   { "id": "LH-USEFUL", "text": "An open ledger is cheaper to keep than a closed one.", "kind": "utility", "mark": "inferred", "glyph": "conjecture",
     "receipt": null, "consists_of": [] }

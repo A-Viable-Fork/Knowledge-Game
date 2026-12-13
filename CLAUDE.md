@@ -16,7 +16,7 @@ The conventions every A-Viable-Fork repository shares are A-Viable-Fork/Repo-Inf
 
 ## Checks
 
-The suite is `node build/check-*.mjs`, one script per property; each exits non-zero naming its violation. `.github/workflows/ci.yml` runs 42 of them in order, then:
+The suite is `node build/check-*.mjs`, one script per property; each exits non-zero naming its violation. `.github/workflows/ci.yml` runs 44 of them in order, then:
 
 - `cd communities/epistack-competition && node build/check.mjs` and `cd communities/the-registry && node build/check.mjs`: each founded community's self-contained check.
 - `node build/emit-fixtures.mjs && git diff --exit-code app/fixtures`: fixtures are reproducible.

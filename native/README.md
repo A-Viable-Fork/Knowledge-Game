@@ -50,8 +50,9 @@ window adds a galaxy.
 - `crates/atlas-core/`: no engine, window, GPU or filesystem dependency (it builds for
   `wasm32-unknown-unknown`). `kernel.rs` parses and validates the format, `text.rs` measures and
   wraps words with the bundled font's advances, `layout.rs` places parts, text runs and stars,
-  `state.rs` turns a claim's recorded glyph into the state a theme draws (the only place that
-  reads it for display), `world.rs` holds the loaded atlas, the cross-kernel index, support in both directions and
+  `state.rs` derives the state a theme draws from a claim's mark and its computed standing
+  (conjecture or killed, from the generated `<kernel>.standing.json` beside the kernel; the stored
+  glyph is read by nothing outside `kernel.rs`), `world.rs` holds the loaded atlas, the cross-kernel index, support in both directions and
   per-galaxy lenses, `zoom.rs` holds the level rules. Kernels arrive through the `KernelSource`
   trait, so a web build supplies its own.
 - `crates/atlas-theme/`: the theme layer, engine-free like the core. `ornament.rs` holds
@@ -225,7 +226,11 @@ in the contrast model.
 ## Open questions this code does not settle
 
 - The kernel format defines a claim and link shape outside `vendor/kernel/schema/`, which the
-  repository's G0-2 forbids, and its `glyph` is a grade written into the file (sorry ledger SK-31).
+  repository's G0-2 forbids, and its `glyph` is a grade written into the file (sorry ledger SK-31,
+  ruled 2026-12-11: the glyph is derived, never stored). Until a gate covers Atlas kernels,
+  `build/emit-atlas-standing.mjs` writes each kernel's standing input from that stored glyph once,
+  marked generated, and `build/check-atlas-standing.mjs` keeps it fresh; when epistack's record
+  type lands, the generator reads the gate instead and nothing in `native/` changes.
 - Stars are alpha-blended HDR sprites under bloom, which reads close to additive; true additive
   blending needs a custom 2D material, and Bevy 0.20 moved its 2D material shaders to WESL.
 - The panels draw on a second, non-HDR camera, because bevy_egui 0.43's 2D pass runs ahead of the
