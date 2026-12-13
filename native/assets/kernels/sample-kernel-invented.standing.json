@@ -1,0 +1,16 @@
+{
+  "generated": true,
+  "generator": "build/emit-atlas-standing.mjs",
+  "source": "the kernel file's stored glyph, read once (interim until the gate's output reaches native/; sorry ledger SK-31)",
+  "kernel": "invented-lighthouse",
+  "kernel_file": "sample-kernel-invented.json",
+  "kernel_sha256": "881b9bb0e0073eabe2fe66f56360f7a97cdd0de940828a360353cb2501613326",
+  "standing": {
+    "LH-CHECKABLE": "conjecture",
+    "LH-LAMP-OIL": "killed",
+    "LH-LEDGER": "conjecture",
+    "LH-NIGHTLY-NOGAP": "conjecture",
+    "LH-STORM": "conjecture",
+    "LH-USEFUL": "conjecture"
+  }
+}
