@@ -1,15 +1,18 @@
 // Role: checks the deterministic text search over a loaded kernel.
-// Contract: `cargo test -p atlas-core`; reads the committed invented fixture and builds a further
-//   invented kernel in memory (named so).
+// Contract: `cargo test -p atlas-core`; reads the committed invented fixture with its generated
+//   standing input joined, and builds a further invented kernel in memory (named so).
 // Invariant: compares whole result vectors, ids, match places and killed marks, never a count alone.
 
-use atlas_core::kernel::parse_kernel;
+use atlas_core::kernel::{apply_standing, parse_kernel, parse_standing};
 use atlas_core::search::{search, Hit, MatchOn};
 
 const FIXTURE: &str = include_str!("../../../assets/kernels/sample-kernel-invented.json");
+const STANDING: &str = include_str!("../../../assets/kernels/sample-kernel-invented.standing.json");
 
 fn fixture() -> atlas_core::kernel::Kernel {
-    parse_kernel(FIXTURE).expect("fixture parses").kernel
+    let mut k = parse_kernel(FIXTURE).expect("fixture parses").kernel;
+    apply_standing(&mut k, &parse_standing(STANDING).expect("standing parses")).expect("standing joins");
+    k
 }
 
 fn ids(hits: &[Hit]) -> Vec<&str> {

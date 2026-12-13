@@ -9,12 +9,7 @@ use common::*;
 use std::path::Path;
 
 fn atlas() -> Atlas {
-    let f = fonts();
-    let mut a = Atlas::default();
-    for (i, t) in golden_set().iter().enumerate() {
-        a.add(&format!("k{i}"), t, &f).unwrap();
-    }
-    a
+    common::golden_atlas()
 }
 
 fn fixture(name: &str) -> String {

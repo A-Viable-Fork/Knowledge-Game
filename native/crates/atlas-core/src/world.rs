@@ -2,13 +2,16 @@
 //   claim index, the support relation (rests-on) in both directions, per-galaxy lenses and the
 //   record of files that were rejected.
 // Contract: `Atlas::add(name, text, fonts)` parses, lays out and places one kernel, or records why
-//   it was rejected; it returns the new galaxy index or the error message. `shown(key, os)` says
-//   whether a claim passes its galaxy's lens in the given mode.
-// Invariant: `add` appends; it never changes the centre or layout of a galaxy already present.
+//   it was rejected; it returns the new galaxy index or the error message. `add_standing(name, text)`
+//   holds a generated standing input until its kernel arrives, and refuses one whose kernel is
+//   already laid out. `shown(key, os)` says whether a claim passes its galaxy's lens in the given mode.
+// Invariant: `add` appends; it never changes the centre or layout of a galaxy already present, so
+//   standing joins a kernel only before the kernel is laid out (sources list standing inputs first).
 //   Support edges are rebuilt from all kernels after each add, so an edge naming a claim in a
 //   kernel loaded later resolves when that kernel arrives.
 
-use crate::kernel::{Glyph, Kernel, parse_kernel};
+use crate::kernel::{Kernel, StandingInput, apply_standing, parse_kernel, parse_standing};
+use crate::state::{ClaimState, claim_state};
 use crate::layout::{Fonts, GalaxyLayout, layout_galaxy, place};
 use std::collections::BTreeMap;
 
@@ -39,20 +42,23 @@ impl Default for Lens {
 }
 
 impl Lens {
-    pub fn glyph(&self, g: Glyph) -> bool {
-        match g {
-            Glyph::Read => self.read,
-            Glyph::Secondary => self.secondary,
-            Glyph::Conjecture => self.conjecture,
-            Glyph::Killed => self.killed,
+    /// Whether claims in state `st` pass; a question (`None`) has no switch and always passes.
+    pub fn state(&self, st: ClaimState) -> bool {
+        match st {
+            ClaimState::Read => self.read,
+            ClaimState::Secondary => self.secondary,
+            ClaimState::Conjecture => self.conjecture,
+            ClaimState::Killed => self.killed,
+            ClaimState::None => true,
         }
     }
-    pub fn glyph_mut(&mut self, g: Glyph) -> &mut bool {
-        match g {
-            Glyph::Read => &mut self.read,
-            Glyph::Secondary => &mut self.secondary,
-            Glyph::Conjecture => &mut self.conjecture,
-            Glyph::Killed => &mut self.killed,
+    pub fn state_mut(&mut self, st: ClaimState) -> Option<&mut bool> {
+        match st {
+            ClaimState::Read => Some(&mut self.read),
+            ClaimState::Secondary => Some(&mut self.secondary),
+            ClaimState::Conjecture => Some(&mut self.conjecture),
+            ClaimState::Killed => Some(&mut self.killed),
+            ClaimState::None => None,
         }
     }
 }
@@ -79,6 +85,8 @@ pub struct Atlas {
     pub dangling: Vec<(String, String)>,
     /// files that were rejected, with the reason
     pub rejected: Vec<(String, String)>,
+    /// standing inputs waiting for their kernel, by the kernel's document id: (source, input)
+    pub standing: BTreeMap<String, (String, StandingInput)>,
 }
 
 impl Atlas {
@@ -90,9 +98,36 @@ impl Atlas {
         r
     }
 
+    pub fn add_standing(&mut self, source: &str, text: &str) -> Result<(), String> {
+        let r = self.try_add_standing(source, text);
+        if let Err(e) = &r {
+            self.rejected.push((source.to_string(), e.clone()));
+        }
+        r
+    }
+
+    fn try_add_standing(&mut self, source: &str, text: &str) -> Result<(), String> {
+        let s = parse_standing(text).map_err(|e| e.message)?;
+        if self.galaxies.iter().any(|g| g.kernel.document.id == s.kernel) {
+            return Err(format!("kernel {} is already laid out; its standing input has to load before it", s.kernel));
+        }
+        if let Some((prev, _)) = self.standing.get(&s.kernel) {
+            return Err(format!("kernel {} already has a standing input, from {prev}", s.kernel));
+        }
+        self.standing.insert(s.kernel.clone(), (source.to_string(), s));
+        Ok(())
+    }
+
     fn try_add(&mut self, source: &str, text: &str, fonts: &Fonts) -> Result<usize, String> {
         let loaded = parse_kernel(text).map_err(|e| e.message)?;
-        let k = loaded.kernel;
+        let mut k = loaded.kernel;
+        let joined = match self.standing.get(&k.document.id) {
+            Some((_, s)) => {
+                apply_standing(&mut k, s).map_err(|e| e.message)?;
+                true
+            }
+            None => false,
+        };
         if self.galaxies.iter().any(|g| g.kernel.document.id == k.document.id) {
             return Err(format!("document id {} is already loaded", k.document.id));
         }
@@ -106,6 +141,11 @@ impl Atlas {
         let placed: Vec<(f32, f32, f32)> = self.galaxies.iter().map(|g| (g.center.0, g.center.1, g.layout.footprint)).collect();
         let center = place(k.document.layout_hint, layout.footprint, &placed);
         let mut warnings = loaded.warnings;
+        if joined {
+            self.standing.remove(&k.document.id);
+        } else {
+            warnings.push("no generated standing input; each claim shows its mark, and weaker marks show as conjecture".to_string());
+        }
         if let Some(h) = k.document.layout_hint {
             if (h.x, h.y) != center {
                 warnings.push(format!("layout_hint ({}, {}) overlaps a loaded galaxy; placed at ({:.0}, {:.0})", h.x, h.y, center.0, center.1));
@@ -161,7 +201,7 @@ impl Atlas {
         }
         let c = self.claim(k);
         let lens = &self.galaxies[k.galaxy].lens;
-        if !lens.glyph(c.glyph) {
+        if !lens.state(claim_state(c)) {
             return false;
         }
         if lens.weak_only && !c.weak && !self.up[k.galaxy][k.claim].iter().any(|u| self.claim(*u).weak) {

@@ -1,6 +1,6 @@
 // Role: checks the search across every galaxy a mode shows (U5), which the map's search box uses.
-// Contract: `cargo test -p atlas-core`; loads the committed invented fixture and an invented kernel
-//   built in memory (named so), marked private here.
+// Contract: `cargo test -p atlas-core`; loads the committed invented fixture with its generated
+//   standing input and an invented kernel built in memory (named so), marked private here.
 // Invariant: compares whole result vectors (keys, ids, killed marks and lens flags), never a count
 //   alone; a killed claim is found in the public view as well as in OS mode (D5).
 
@@ -11,6 +11,7 @@ use atlas_core::text::Measure;
 use atlas_core::world::{Atlas, ClaimKey};
 
 const FIXTURE: &str = include_str!("../../../assets/kernels/sample-kernel-invented.json");
+const STANDING: &str = include_str!("../../../assets/kernels/sample-kernel-invented.standing.json");
 const ALL: [ClaimState; 4] = [ClaimState::Read, ClaimState::Secondary, ClaimState::Conjecture, ClaimState::Killed];
 
 fn fonts() -> Fonts {
@@ -30,6 +31,7 @@ fn atlas() -> Atlas {
       "edges":[]}"#;
     let f = fonts();
     let mut a = Atlas::default();
+    a.add_standing("fixture.standing", STANDING).unwrap();
     a.add("fixture", FIXTURE, &f).unwrap();
     let g = a.add("invented", invented, &f).unwrap();
     a.galaxies[g].kernel.document.private = true;
