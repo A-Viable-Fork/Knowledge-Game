@@ -827,6 +827,15 @@ token change and logging a hash, never the text; link add --at keeping prose unc
 flow (type @, pick, link at the cursor, read view, compile) was driven once in a headless browser on
 2026-12-12 and is not in CI.
 
+Place notes (added 2026-12-13): `api/ui-notes.js` is a shared record for a note left at a place on
+any surface's interface, and `periphery/ui-notes.js` the gesture (right-click, long-press, two-finger
+long-press) with markers; the desk installs both and keeps notes through `note add` and `note list` in
+the paper's `ui-notes.ndjson`. The check shows the record's element path, caret snippet and point,
+validation refusing an empty note or unknown field, note add and list through the desk, a plain note
+from the shell, and a model denied under an empty table. The gesture and markers were driven once in a
+headless browser on 2026-12-13 (mouse only; touch untested) and are not in CI. Whether the record
+belongs in this repository or in Repo-Infrastructure's kit is open.
+
 ## Specified, not built
 
 Everything else in this repository is specified and not yet built, named here so the scope is

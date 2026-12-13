@@ -59,6 +59,8 @@ The built-in `substack` profile follows the Substack plan (Funding overview, 202
 
 Write in the editor; it saves through `prose write`, which refuses an edit that adds or drops a token. Type `@` where a claim belongs, a few words or an id, and Enter: the desk saves, then runs `link add --at` at that point. The claim panel's Link and Place buttons do the same at the cursor for a claim or a fixed statement. If an edit deletes a token, the desk offers to unlink what was removed through `link remove` or `fixed remove`. Flags list beside the section with Still carries it (`flag clear --keep yes`), Unlink and Show; the Read tab shows the text with each reference drawn in the chosen view and a margin mark on flagged paragraphs. The view menu is the catalogue in `desk/views.js` (sign, sign and id, sign and words, card); the Export panel compiles through any profile `export list` shows.
 
+Right-click anywhere on the desk (long-press on a phone, or a two-finger long-press inside a text field) to leave a note at that place; Ctrl+right-click keeps the browser's menu for spellcheck. The note is kept through `note add` in the paper's `ui-notes.ndjson` with where it was left: the build, the view, the element's path and nearby text, and the point. The Notes button shows every note as a numbered marker where it was left; a marker opens its note. The record (`api/ui-notes.js`) and the gesture (`periphery/ui-notes.js`) are written for any surface, which supplies only where notes are kept.
+
 ## Layout
 
 - `cli.mjs`: the command line and its command table.
