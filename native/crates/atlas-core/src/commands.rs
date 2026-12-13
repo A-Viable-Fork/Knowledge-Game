@@ -21,6 +21,7 @@ pub enum Command {
     OpenCard,
     Underground,
     SwitchTheme,
+    Machine,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +37,7 @@ pub struct CommandDef {
 
 pub const COMMANDS: &[CommandDef] = &[
     CommandDef { cmd: Command::Palette, id: "palette", name: "Command palette", key: 'P', about: "open or close this list" },
+    CommandDef { cmd: Command::Machine, id: "this-machine", name: "This machine", key: 'M', about: "explore actions offered by the local launcher" },
     CommandDef { cmd: Command::FlyTo, id: "fly-to", name: "Fly to a claim", key: '/', about: "search claims by id or words, then fly to one" },
     CommandDef { cmd: Command::OpenCard, id: "open-card", name: "Open card", key: 'C', about: "open the card of the claim in focus" },
     CommandDef { cmd: Command::Underground, id: "underground", name: "Support lines", key: 'U', about: "turn the underground support layer on or off" },

@@ -11,6 +11,7 @@ mod capture;
 mod input;
 mod io;
 mod launch;
+mod machine;
 mod scene;
 mod state;
 mod ui;
@@ -82,7 +83,7 @@ fn main() {
         eprintln!("{src}: no kernel {kernel} was loaded, so this standing input joined nothing");
     }
 
-    let mut ui = Ui { os: args.os, reduced_motion: args.reduced_motion, underground: args.support, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), palette: args.palette, search: args.search.clone().unwrap_or_default(), ..default() };
+    let mut ui = Ui { machine: args.machine.then(Default::default), os: args.os, reduced_motion: args.reduced_motion, underground: args.support, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), palette: args.palette, search: args.search.clone().unwrap_or_default(), ..default() };
     let settings = match &args.theme_settings {
         None => atlas_theme::Settings::default(),
         Some(p) => match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {

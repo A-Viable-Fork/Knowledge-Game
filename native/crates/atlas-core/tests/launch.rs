@@ -90,3 +90,55 @@ fn ask_sends_one_line_and_reads_the_answer() {
     assert!(ask(&dir.join("absent.sock"), LIST_LINE).unwrap_err().starts_with("no launcher at"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn action_stars_keep_the_launchers_order_labels_and_password_flag() {
+    use atlas_core::launch::parse_stars;
+    let row = r#"{"id":"invented","name":"Invented star","about":"A test only","sudo":true}"#;
+    let list = |rows: &str| format!(r#"{{"ok":true,"actions":[{rows}]}}"#);
+    let stars = parse_stars(&list(&format!("{row},{}", row.replace("invented", "second")))).unwrap();
+    assert_eq!(stars[0].name, "Invented star");
+    assert_eq!(stars[0].about, "A test only");
+    assert!(stars[0].sudo);
+    assert_eq!(stars[1].id, "second");
+    assert!(parse_stars(&list("")).unwrap().is_empty());
+    for bad in [
+        format!("{row},{row}"),
+        row.replace("invented", "../x"),
+        row.replace("Invented star", " "),
+        row.replace("true", r#"true,"command":"invented""#),
+        row.replace("true", "1"),
+    ] {
+        assert!(parse_stars(&list(&bad)).is_err(), "{bad}");
+    }
+    assert_eq!(parse_stars(r#"{"ok":false,"why":"unavailable"}"#).unwrap_err(), "unavailable");
+    assert!(run_line(&"x".repeat(1024)).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_socket_reads_a_full_list_and_rejects_truncated_answers() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+    use atlas_core::launch::parse_stars;
+    let dir = std::env::temp_dir().join(format!("atlas-stars-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let sock = dir.join("stand-in.sock");
+    let listener = UnixListener::bind(&sock).unwrap();
+    let server = std::thread::spawn(move || {
+        for reply in [
+            format!("{{\"ok\":true,\"actions\":[{{\"id\":\"test\",\"name\":\"Test\",\"about\":\"{}\",\"sudo\":false}}]}}\n", "a".repeat(6000)),
+            "{\"ok\":true,\"actions\":[]}".to_string(),
+        ] {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&s).read_line(&mut line).unwrap();
+            assert_eq!(line, "{\"op\":\"list\"}\n");
+            s.write_all(reply.as_bytes()).unwrap();
+        }
+    });
+    assert_eq!(parse_stars(&ask(&sock, LIST_LINE).unwrap()).unwrap()[0].about.len(), 6000);
+    assert!(ask(&sock, LIST_LINE).is_err());
+    server.join().unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+}

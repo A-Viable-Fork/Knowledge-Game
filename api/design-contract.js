@@ -93,6 +93,15 @@ export const DESIGN = deepFreeze({
       ]
     },
     {
+      "id": "this-machine",
+      "key": "M",
+      "name": "This machine",
+      "about": "explore actions offered by the local launcher",
+      "surfaces": [
+        "atlas"
+      ]
+    },
+    {
       "id": "fly-to",
       "key": "/",
       "name": "Fly to a claim",

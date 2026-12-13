@@ -127,6 +127,7 @@ pub struct Ui {
     pub next_theme: bool,
     /// the command palette is open (P)
     pub palette: bool,
+    pub machine: Option<crate::machine::Machine>,
     pub palette_query: String,
     /// the claim search box and the claim states it leaves out
     pub search: String,
@@ -142,6 +143,10 @@ pub fn run(ui: &mut Ui, cmd: atlas_core::commands::Command) {
         Palette => {
             ui.palette = !ui.palette;
             ui.palette_query.clear();
+        }
+        Machine => {
+            ui.palette = false;
+            ui.machine = Some(Default::default());
         }
         FlyTo => {
             ui.palette = false;

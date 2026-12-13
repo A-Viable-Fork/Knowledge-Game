@@ -16,12 +16,12 @@ use atlas_core::zoom;
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 
-fn c32(c: Colour) -> egui::Color32 {
+pub(crate) fn c32(c: Colour) -> egui::Color32 {
     let [r, g, b] = c.u8();
     egui::Color32::from_rgb(r, g, b)
 }
 
-fn pre(c: [u8; 4]) -> egui::Color32 {
+pub(crate) fn pre(c: [u8; 4]) -> egui::Color32 {
     egui::Color32::from_rgba_premultiplied(c[0], c[1], c[2], c[3])
 }
 
@@ -160,11 +160,17 @@ pub fn panels(
     vp: Res<Viewport>,
     time: Res<Time>,
     actions: Res<crate::actions::Actions>,
-    launcher: Res<crate::launch::Launcher>,
+    mut launcher: ResMut<crate::launch::Launcher>,
 ) {
     let Ok(ctx) = contexts.ctx_mut() else { return };
     let ctx = ctx.clone();
     let u = &mut *ui_state;
+    if let Some(machine) = &mut u.machine {
+        if machine.show(&ctx, &themes.sky, &mut launcher) {
+            u.machine = None;
+        }
+        return;
+    }
     let pal = Pal::of(&themes.sky);
     let state_col = |gi: usize, st: ClaimState| themes.of(gi).style(StateName::of(st)).color;
 
@@ -204,6 +210,9 @@ pub fn panels(
             }
             if ui.selectable_label(u.os, "OS mode").clicked() {
                 u.os = true;
+            }
+            if ui.button("This machine  ·  M").clicked() {
+                run(u, atlas_core::commands::Command::Machine);
             }
         });
         if let Some(f) = u.focus {

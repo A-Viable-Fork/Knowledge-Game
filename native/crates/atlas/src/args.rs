@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-motion] [--support] [--theme NAME] [--theme-settings FILE]
-      [--actions FILE] [--launcher SOCKET] [--search TEXT] [--palette]
+      [--actions FILE] [--launcher SOCKET] [--search TEXT] [--palette] [--machine]
       [--screenshot OUT.png [--zoom K] [--size WxH]] [--sweep OUT.csv]
 
   --kernels DIR       load every *.json in DIR (default: the bundled invented fixture)
@@ -22,6 +22,7 @@ pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-mo
   --launcher SOCKET   Research_OS's launcher (default $XDG_RUNTIME_DIR/research-os/launcher.sock);
                       Enter in the palette opens an action it allows
   --search TEXT       start with TEXT in the claim search box
+  --machine           open This machine (M)
   --palette           start with the command palette open (P opens and closes it)
   --screenshot OUT    render one settled frame to OUT and exit
   --zoom K            camera zoom in screen pixels per world unit (with --screenshot)
@@ -43,6 +44,7 @@ pub struct Args {
     pub launcher: Option<PathBuf>,
     pub search: Option<String>,
     pub palette: bool,
+    pub machine: bool,
     pub screenshot: Option<PathBuf>,
     pub zoom: Option<f32>,
     pub size: Option<(u32, u32)>,
@@ -67,6 +69,7 @@ impl Args {
                 "--actions" => a.actions = Some(need(&mut it, &f)?.into()),
                 "--launcher" => a.launcher = Some(need(&mut it, &f)?.into()),
                 "--search" => a.search = Some(need(&mut it, &f)?),
+                "--machine" => a.machine = true,
                 "--palette" => a.palette = true,
                 "--screenshot" => a.screenshot = Some(need(&mut it, &f)?.into()),
                 "--sweep" => a.sweep = Some(need(&mut it, &f)?.into()),

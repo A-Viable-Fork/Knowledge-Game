@@ -750,7 +750,14 @@ Moved here from the README, which now describes the design only.
 - **Founded communities.** `communities/epistack-competition/` (the EpiStack Competition Community, the first founded: claims about the protocol itself, mechanical ones grounded by upstream's own checks, evaluative ones at their honest floor) and `communities/the-registry/`, each checked by its own `build/check.mjs` in CI. `communities/rooms/` carries room cards.
 - **Seams awaiting upstream.** Four seams stand with null implementations: credentials and identity presentation, durable patch history, live remote providers, and the standing economy (`docs/specification.md` Section 5); the first three are checked by `build/check-seams.mjs`, and their real evaluators are listed under "Specified, not built" below.
 
-## The native Atlas starfield (`native/`), as of 2026-12-11
+## The native Atlas starfield (`native/`), as of 2026-12-13
+
+This machine (2026-12-13). The galaxy takes its labels, order and sudo marks from the launcher.
+The command and wire tests in `atlas-core` check the shared M key, list shape, request limits
+and absence of process starts. `cargo test -p atlas --locked` checks keyboard selection across
+pages, one request on held Enter, refusal and loss of the socket against an invented launcher.
+The saved frame in `native/docs/screenshots/8-this-machine.png` used the Research_OS module's
+default table for an invented node, with a stub opener. A live GNOME session remains untested.
 
 `native/` is a Cargo workspace on Bevy 0.20.1 that renders kernels in the provisional Atlas kernel
 format as a zoomable starfield. What its own checks enforce: `cargo test -p atlas-core -p atlas-theme` (kernel

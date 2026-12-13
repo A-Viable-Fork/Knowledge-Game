@@ -135,6 +135,14 @@ pub fn camera_input(
     mut atlas: ResMut<AtlasRes>,
     fonts: Res<FontSet>,
 ) {
+    // This machine owns its input. Leave the essay camera and any open card alone.
+    if ui.machine.is_some() {
+        *drag = Drag::default();
+        wheel.clear();
+        pinch.clear();
+        drops.clear();
+        return;
+    }
     for d in drops.read() {
         if let FileDragAndDrop::DroppedFile { path_buf, .. } = d {
             for (name, text) in FileSource(path_buf.clone()).list() {
@@ -181,7 +189,7 @@ pub fn camera_input(
             }
         }
         // the map's shortcuts, from the one command table the palette shows
-        for (code, c) in [(KeyCode::KeyP, 'P'), (KeyCode::Slash, '/'), (KeyCode::KeyC, 'C'), (KeyCode::KeyU, 'U'), (KeyCode::KeyT, 'T')] {
+        for (code, c) in [(KeyCode::KeyP, 'P'), (KeyCode::KeyM, 'M'), (KeyCode::Slash, '/'), (KeyCode::KeyC, 'C'), (KeyCode::KeyU, 'U'), (KeyCode::KeyT, 'T')] {
             if keys.just_pressed(code)
                 && let Some(cmd) = atlas_core::commands::for_key(c)
             {

@@ -33,7 +33,8 @@ fn every_command_has_one_key_and_one_palette_entry() {
 }
 
 #[test]
-fn the_palette_holds_the_four_commands_the_plan_names() {
+fn the_palette_holds_the_map_commands_and_this_machine() {
+    assert_eq!(for_key('M'), Some(Command::Machine));
     for c in [Command::FlyTo, Command::OpenCard, Command::Underground, Command::SwitchTheme] {
         assert!(COMMANDS.iter().any(|d| d.cmd == c), "{c:?}");
     }
@@ -62,7 +63,9 @@ fn a_list_in_another_shape_is_refused() {
 #[test]
 fn the_app_reads_the_list_and_starts_no_process() {
     assert!(APP_ACTIONS.contains("ACTIONS_PATH"), "the app reads the list from Research_OS's path");
-    for (file, text) in [("atlas/src/actions.rs", APP_ACTIONS), ("atlas/src/launch.rs", APP_LAUNCH), ("atlas-core/src/launch.rs", CORE_LAUNCH)] {
+    let galaxy = include_str!("../../atlas/src/machine.rs");
+    assert!(!galaxy.contains("UnixStream") && !galaxy.contains("actions.json") && !galaxy.contains("crate::actions"));
+    for (file, text) in [("atlas/src/machine.rs", galaxy), ("atlas/src/actions.rs", APP_ACTIONS), ("atlas/src/launch.rs", APP_LAUNCH), ("atlas-core/src/launch.rs", CORE_LAUNCH)] {
         for banned in ["std::process", "Command::new", "spawn(", "ros-", ".desktop"] {
             assert!(!text.contains(banned), "{file} must not contain {banned:?}");
         }

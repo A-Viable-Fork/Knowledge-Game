@@ -1,7 +1,7 @@
-// Role: the wire to Research_OS's launcher (src/launcher.mjs there): the lines the palette sends and the answers it
-//   reads, as pure functions with no I/O.
+// Role: the wire to Research_OS's launcher (src/launcher.mjs there): the requests and replies shared by the palette
+//   and This machine, with one socket client.
 // Contract: `launcher_socket(runtime_dir)` is where the launcher listens. `LIST_LINE` asks for the allowlist;
-//   `run_line(id)` asks to open one action's window and refuses any id outside [a-z0-9-]+. `parse_list(text)` returns
+//   `run_line(id)` asks to open one action's window. `parse_stars` keeps the four public fields, `parse_list` returns
 //   the ids the launcher allows; `parse_answer(text)` returns Ok(id) for an opened window or Err(why). Both refuse any
 //   other shape with a message. `ask(socket, line)` (Unix only) writes one line to the socket and reads the one-line
 //   answer, with timeouts, and is the only I/O here.
@@ -29,19 +29,20 @@ pub fn run_line(id: &str) -> Result<String, String> {
     if !valid_id(id) {
         return Err(format!("{id:?} is not an action id (a-z, 0-9 and -)"));
     }
-    Ok(format!("{{\"op\":\"run\",\"id\":\"{id}\"}}\n"))
+    let line = format!("{{\"op\":\"run\",\"id\":\"{id}\"}}\n");
+    if line.len() > 1024 {
+        return Err("the action id exceeds the launcher's request limit".into());
+    }
+    Ok(line)
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Listed {
-    id: String,
-    #[allow(dead_code)]
-    name: String,
-    #[allow(dead_code)]
-    about: String,
-    #[allow(dead_code)]
-    sudo: bool,
+pub struct Listed {
+    pub id: String,
+    pub name: String,
+    pub about: String,
+    pub sudo: bool,
 }
 
 #[derive(Deserialize)]
@@ -53,16 +54,22 @@ struct ListAnswer {
 }
 
 pub fn parse_list(text: &str) -> Result<Vec<String>, String> {
+    Ok(parse_stars(text)?.into_iter().map(|a| a.id).collect())
+}
+
+pub fn parse_stars(text: &str) -> Result<Vec<Listed>, String> {
     let a: ListAnswer = serde_json::from_str(text.trim())
         .map_err(|e| format!("the launcher answered in another shape: {e}"))?;
     match (a.ok, a.actions, a.why) {
         (true, Some(list), None) => {
-            let ids: Vec<String> = list.into_iter().map(|l| l.id).collect();
-            if ids.iter().all(|i| valid_id(i)) {
-                Ok(ids)
-            } else {
-                Err("the launcher listed an id outside a-z, 0-9 and -".into())
+            let mut seen = std::collections::HashSet::new();
+            for row in &list {
+                run_line(&row.id)?;
+                if row.name.trim().is_empty() || !seen.insert(&row.id) {
+                    return Err("the launcher listed an empty name or repeated id".into());
+                }
             }
+            Ok(list)
         }
         (false, None, Some(why)) => Err(why),
         _ => Err("the launcher answered in another shape".into()),
@@ -89,14 +96,18 @@ pub fn parse_answer(text: &str) -> Result<String, String> {
 
 #[cfg(unix)]
 pub fn ask(socket: &Path, line: &str) -> Result<String, String> {
-    use std::io::{Read, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::os::unix::net::UnixStream;
     let mut s = UnixStream::connect(socket).map_err(|e| format!("no launcher at {}: {e}", socket.display()))?;
     s.set_read_timeout(Some(Duration::from_secs(3))).map_err(|e| e.to_string())?;
     s.set_write_timeout(Some(Duration::from_secs(3))).map_err(|e| e.to_string())?;
     s.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
     let mut out = String::new();
-    (&mut s).take(4096).read_to_string(&mut out).map_err(|e| e.to_string())?;
+    // Only requests have the 1024-byte limit. Bound a broken peer without truncating normal lists.
+    BufReader::new(s.take(1024 * 1024)).read_line(&mut out).map_err(|e| e.to_string())?;
+    if !out.ends_with('\n') {
+        return Err("incomplete launcher answer or reply over 1 MiB".into());
+    }
     Ok(out)
 }
 

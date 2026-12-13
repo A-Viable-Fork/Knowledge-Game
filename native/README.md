@@ -166,7 +166,7 @@ its strength, and the claim's text is not dimmed (`atlas-theme/tests/killed.rs`)
 Search (`/`) matches ids and words in every galaxy the view shows, filtered by claim state; killed
 matches are listed dimmed, and Enter flies to the first. The command palette (`P`) lists the map's
 commands from one table, `atlas-core/src/commands.rs`, each with its key (`/`, `C` for the focused
-claim's card, `U`, `T`), then the node's routine actions read at start from
+claim's card, `M` for This machine, `U`, `T`), then the node's routine actions read at start from
 `/etc/research-os/actions.json` (or `--actions FILE`). Enter on an action asks Research_OS's
 launcher, a local service at `$XDG_RUNTIME_DIR/research-os/launcher.sock` (or `--launcher SOCKET`),
 to open its window, and the app starts no process itself; an action the launcher does not offer
@@ -175,6 +175,25 @@ line asked, one answered. `tests/commands.rs` checks that every command has one 
 palette entry, that the list is read in Research_OS's shape, and that the app holds no copy of the
 list and no way to run a program, with the socket only in the wire's module; `atlas-core
 tests/launch.rs` checks the lines asked and the answers read against a stand-in socket.
+
+## This machine
+
+![This machine with nine actions from the Research_OS module and a stub window opener](docs/screenshots/8-this-machine.png)
+
+Press **M**, choose **This machine** next to OS mode or in the palette, or start directly with
+`nix run ./native -- --machine`. Escape returns to the essay map. The galaxy uses the current
+theme and keeps its actions outside the claim index, search, support links and standing.
+
+Each star comes from the launcher's `list` reply, in order. Select a star by clicking it or using
+the arrow keys. Large lists use pages of nine stars. Narrow windows show a scrollable list.
+Read the action's description and sudo mark, then press **Enter** or **Open window**. Only the
+selected id goes to the launcher. Review the commands and enter any password in Console.
+A refusal appears beside the action. **Refresh** replaces the list and can reconnect after the
+launcher starts. The galaxy works without the palette's six-field actions file.
+
+From `native/`, `cargo test -p atlas --locked` drives the galaxy against a stand-in socket.
+For a layout check, use `atlas --machine --launcher SOCKET --screenshot out.png`. A screenshot
+requests only the list.
 
 ## The support layer
 

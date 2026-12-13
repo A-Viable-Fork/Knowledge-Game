@@ -36,7 +36,12 @@
           nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
           buildInputs = runtimeLibs pkgs;
           cargoBuildFlags = [ "-p" "atlas" ];
-          cargoTestFlags = [ "-p" "atlas-core" ];
+          # The command contract is shared with the web app, one level above native/.
+          preCheck = ''
+            mkdir -p ../design
+            cp ${../design/contract.json} ../design/contract.json
+          '';
+          cargoTestFlags = [ "-p" "atlas-core" "-p" "atlas" ];
           postFixup = ''
             wrapProgram $out/bin/atlas \
               --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath (runtimeLibs pkgs)}
