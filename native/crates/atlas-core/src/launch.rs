@@ -3,12 +3,14 @@
 // Contract: `launcher_socket(runtime_dir)` is where the launcher listens. `LIST_LINE` asks for the allowlist;
 //   `run_line(id)` asks to open one action's window and refuses any id outside [a-z0-9-]+. `parse_list(text)` returns
 //   the ids the launcher allows; `parse_answer(text)` returns Ok(id) for an opened window or Err(why). Both refuse any
-//   other shape with a message.
+//   other shape with a message. `ask(socket, line)` (Unix only) writes one line to the socket and reads the one-line
+//   answer, with timeouts, and is the only I/O here.
 // Invariant: a request carries an op and an id and nothing more; nothing here starts a process. The app asks the
 //   launcher, and the launcher's window shows its commands and keeps its prompts [ruling: operator, 2026-12-12].
 
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub const LIST_LINE: &str = "{\"op\":\"list\"}\n";
 
@@ -83,4 +85,22 @@ pub fn parse_answer(text: &str) -> Result<String, String> {
         (false, None, Some(why)) => Err(why),
         _ => Err("the launcher answered in another shape".into()),
     }
+}
+
+#[cfg(unix)]
+pub fn ask(socket: &Path, line: &str) -> Result<String, String> {
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixStream;
+    let mut s = UnixStream::connect(socket).map_err(|e| format!("no launcher at {}: {e}", socket.display()))?;
+    s.set_read_timeout(Some(Duration::from_secs(3))).map_err(|e| e.to_string())?;
+    s.set_write_timeout(Some(Duration::from_secs(3))).map_err(|e| e.to_string())?;
+    s.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+    let mut out = String::new();
+    (&mut s).take(4096).read_to_string(&mut out).map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
+#[cfg(not(unix))]
+pub fn ask(_socket: &Path, _line: &str) -> Result<String, String> {
+    Err("launching needs a Unix desktop".into())
 }

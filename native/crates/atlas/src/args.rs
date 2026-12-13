@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-motion] [--support] [--theme NAME] [--theme-settings FILE]
-      [--actions FILE] [--search TEXT] [--palette]
+      [--actions FILE] [--launcher SOCKET] [--search TEXT] [--palette]
       [--screenshot OUT.png [--zoom K] [--size WxH]] [--sweep OUT.csv]
 
   --kernels DIR       load every *.json in DIR (default: the bundled invented fixture)
@@ -18,7 +18,9 @@ pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-mo
   --theme-settings F  your theme choices: default theme, by domain, by kernel, your own
                       star shapes (JSON, keyed by document id)
   --actions FILE      the node's actions list for the palette (default
-                      /etc/research-os/actions.json); shown, never run
+                      /etc/research-os/actions.json)
+  --launcher SOCKET   Research_OS's launcher (default $XDG_RUNTIME_DIR/research-os/launcher.sock);
+                      Enter in the palette opens an action it allows
   --search TEXT       start with TEXT in the claim search box
   --palette           start with the command palette open (P opens and closes it)
   --screenshot OUT    render one settled frame to OUT and exit
@@ -38,6 +40,7 @@ pub struct Args {
     pub theme: Option<String>,
     pub theme_settings: Option<PathBuf>,
     pub actions: Option<PathBuf>,
+    pub launcher: Option<PathBuf>,
     pub search: Option<String>,
     pub palette: bool,
     pub screenshot: Option<PathBuf>,
@@ -62,6 +65,7 @@ impl Args {
                 "--theme" => a.theme = Some(need(&mut it, &f)?),
                 "--theme-settings" => a.theme_settings = Some(need(&mut it, &f)?.into()),
                 "--actions" => a.actions = Some(need(&mut it, &f)?.into()),
+                "--launcher" => a.launcher = Some(need(&mut it, &f)?.into()),
                 "--search" => a.search = Some(need(&mut it, &f)?),
                 "--palette" => a.palette = true,
                 "--screenshot" => a.screenshot = Some(need(&mut it, &f)?.into()),

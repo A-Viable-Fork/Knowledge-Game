@@ -13,6 +13,8 @@ const INVENTED: &str = r#"[
 ]"#;
 
 const APP_ACTIONS: &str = include_str!("../../atlas/src/actions.rs");
+const APP_LAUNCH: &str = include_str!("../../atlas/src/launch.rs");
+const CORE_LAUNCH: &str = include_str!("../src/launch.rs");
 
 #[test]
 fn every_command_has_one_key_and_one_palette_entry() {
@@ -58,9 +60,13 @@ fn a_list_in_another_shape_is_refused() {
 }
 
 #[test]
-fn the_app_reads_the_list_and_runs_nothing() {
+fn the_app_reads_the_list_and_starts_no_process() {
     assert!(APP_ACTIONS.contains("ACTIONS_PATH"), "the app reads the list from Research_OS's path");
-    for banned in ["std::process", "Command::new", "spawn(", "ros-", ".desktop"] {
-        assert!(!APP_ACTIONS.contains(banned), "the app's actions reader must not contain {banned:?}");
+    for (file, text) in [("atlas/src/actions.rs", APP_ACTIONS), ("atlas/src/launch.rs", APP_LAUNCH), ("atlas-core/src/launch.rs", CORE_LAUNCH)] {
+        for banned in ["std::process", "Command::new", "spawn(", "ros-", ".desktop"] {
+            assert!(!text.contains(banned), "{file} must not contain {banned:?}");
+        }
     }
+    assert!(!APP_ACTIONS.contains("UnixStream") && !APP_LAUNCH.contains("UnixStream"), "the socket is opened in atlas-core's launch.rs alone");
+    assert!(APP_LAUNCH.contains("run_line(id)"), "a run request is built by the checked run_line");
 }
