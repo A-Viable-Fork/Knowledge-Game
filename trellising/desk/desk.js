@@ -168,6 +168,14 @@ async function unlinkMissing(before, missing) {
   await save();
 }
 const schedule = () => { clearTimeout(S.timer); setSave("editing"); S.timer = setTimeout(save, 1200); };
+// closing the window with words not yet saved: send them as the page goes (keepalive outlives the
+// page), and ask the window to wait where the browser allows it, so the last second of typing is kept
+const unsaved = () => S.current && $("editor").value !== S.saved;
+window.addEventListener("beforeunload", (e) => { if (unsaved()) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("pagehide", () => {
+  if (!unsaved()) return;
+  fetch("/run", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ command: "prose.write", args: { section: S.current, text: $("editor").value } }) });
+});
 
 // ---- linking at the cursor ----
 
