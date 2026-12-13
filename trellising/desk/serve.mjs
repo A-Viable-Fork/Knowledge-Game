@@ -2,7 +2,7 @@
 // Role: the Trellising desk's local server. Serves the desk page and runs Trellising commands for
 //   it, so the person at the desk acts through exactly the command set an agent uses from the shell.
 // Contract: `node trellising/desk/serve.mjs --paper <dir> --clones race=<path>[,...] [--actor author]
-//   [--actor-id <name>] [--port 4170]`. GET / serves the page; GET /commands lists the command table;
+//   [--actor-id <name>] [--port 4170]`. GET / serves the page; GET /commands lists the command table and the build (this checkout's commit);
 //   POST /run with {command, args} runs `cli.mjs` once and answers its JSON. --clones is added to any
 //   command that takes it and was not given one.
 // Invariant: binds 127.0.0.1 only and answers only requests whose Host is that address or localhost
@@ -12,7 +12,7 @@
 "use strict";
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { dirname, join, resolve, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { COMMANDS } from "../cli.mjs";
@@ -29,7 +29,11 @@ const STATIC = {
   "/views.js": join(HERE, "views.js"),
   "/tokens.css": join(ROOT, "app", "style.css"),
   "/design-contract.js": join(ROOT, "api", "design-contract.js"),
+  "/periphery/ui-notes.js": join(ROOT, "periphery", "ui-notes.js"),
+  "/api/ui-notes.js": join(ROOT, "api", "ui-notes.js"),
 };
+// the build a note names: this checkout's commit, read once at start
+const BUILD = (() => { try { return execFileSync("git", ["-C", ROOT, "rev-parse", "--short=12", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return null; } })();
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
 
 export function parseFlags(argv) {
@@ -65,7 +69,7 @@ export function makeServer(cfg) {
       if (!existsSync(f)) return send(404, "text/plain", "not found");
       return send(200, TYPES[extname(f)] || "application/octet-stream", readFileSync(f));
     }
-    if (req.method === "GET" && url.pathname === "/commands") return send(200, "application/json", JSON.stringify({ actor: cfg.actor, commands: COMMANDS }));
+    if (req.method === "GET" && url.pathname === "/commands") return send(200, "application/json", JSON.stringify({ actor: cfg.actor, build: BUILD, commands: COMMANDS }));
     if (req.method === "POST" && url.pathname === "/run") {
       if (!/^application\/json\b/.test(String(req.headers["content-type"] || ""))) return send(415, "text/plain", "POST JSON");
       let raw = "";

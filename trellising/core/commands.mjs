@@ -17,9 +17,11 @@ import { resolveRefs, claimVersions, blocksFromList, topLevelBlocks, DEFAULT_BAN
 import { compile, checkProfile, scalarFields, markOf, claimUrl } from "../lib/compile.mjs";
 import { newPaper, addKernel, makePack, validate, JOINS, SHAPES, addSection, moveSection, selectClaim, orderClaim, setRole } from "../lib/paper.mjs";
 import { sha256 } from "../lib/hash.mjs";
+import { makeRecord, validateRecord } from "../../api/ui-notes.js";
 
 export const PAPER_FILE = "paper.yaml";
 export const LOG_FILE = "trellising.log.ndjson";
+export const NOTES_FILE = "ui-notes.ndjson";
 
 // The command table. ids match the permission table's function names; every surface calls these same commands.
 export const COMMANDS = {
@@ -153,6 +155,16 @@ export const COMMANDS = {
     about: "check an export profile file and say what is wrong with it",
     args: { export: "a profile name or path" },
     required: ["export"],
+  },
+  "note.add": {
+    about: "leave a note on the desk's interface at a place (the desk's right-click or long-press), or a plain note from the shell; kept in ui-notes.ndjson",
+    args: { record: "a place-note record, as api/ui-notes.js makes it (JSON)", note: "or a plain note's text, kept with surface cli" },
+    required: [],
+  },
+  "note.list": {
+    about: "list the notes left on the interface, oldest first",
+    args: { surface: "optional: only notes from this surface" },
+    required: [],
   },
   "pack.make": {
     about: "group kernels already in the paper into a named pack; federation unless --join says otherwise",
@@ -344,6 +356,24 @@ function run(io, command, a, paper, ctx) {
     if (prose(after) !== prose(text)) after = text.slice(0, tok.offset) + text.slice(tok.offset + tok.length);
     writeScaffold(io, rel, text, after);
     return { file: rel, removed: a.ref, occurrence: n };
+  }
+  if (command === "note.add") {
+    if ((a.record === undefined) === (a.note === undefined)) throw new Usage("note add takes --record or --note, one of them");
+    let rec;
+    if (a.record !== undefined) {
+      try { rec = typeof a.record === "string" ? JSON.parse(a.record) : a.record; } catch (e) { throw new Usage(`--record is not JSON: ${e.message}`); }
+    } else {
+      rec = makeRecord({ surface: "cli", x: 0, y: 0, viewport: { w: 1, h: 1 }, note: a.note, now: new Date(io.now()) });
+    }
+    const problems = validateRecord(rec);
+    if (problems.length) { const e = new Refusal(`the note is not a valid record: ${problems.join("; ")}`); e.result = { problems }; throw e; }
+    const by = { class: ctx.actor.class, id: ctx.actor.id };
+    io.paper.append(NOTES_FILE, JSON.stringify({ ...rec, by }) + "\n");
+    return { file: NOTES_FILE, id: rec.id };
+  }
+  if (command === "note.list") {
+    const notes = readText(io, NOTES_FILE).split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+    return { notes: a.surface === undefined ? notes : notes.filter((n) => n.surface === a.surface) };
   }
   if (command === "paper.show") {
     const files = manuscriptFiles(io);

@@ -365,6 +365,33 @@ try {
     ok(status === 403, "desk: refuses a request addressed to another host name");
     h = await fetch(`${base}/run`, { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" });
     ok(h.status === 415, "desk: refuses a POST that is not JSON");
+    // ---- place notes: right-click or long-press anywhere leaves a note where it was left ----
+    const notesMod = await import("../api/ui-notes.js");
+    h = await fetch(`${base}/periphery/ui-notes.js`);
+    const h3 = await fetch(`${base}/api/ui-notes.js`);
+    ok(h.status === 200 && (await h.text()).includes("export function installNotes") && h3.status === 200, "notes: the desk serves the shared gesture module and the record module it imports");
+    ok(readFileSync(join(ROOT, "trellising", "desk", "desk.js"), "utf8").includes("installNotes(") && readFileSync(join(ROOT, "trellising", "desk", "index.html"), "utf8").includes('id="notes"'), "notes: the desk installs the gesture and has a Notes toggle");
+    const meta = await (await fetch(`${base}/commands`)).json();
+    ok(meta.build === null || /^[0-9a-f]{12}$/.test(meta.build), "notes: the desk names its build, so a note says which build it was left on");
+    const li = { tagName: "LI", id: "", classList: ["claim"], children: [], textContent: "  A claim\n about   the race  " };
+    const ul = { tagName: "UL", id: "claims", classList: [], children: [li, { tagName: "LI" }] };
+    li.parentElement = ul;
+    const rec = notesMod.makeRecord({ surface: "trellising-desk", build: "abc", view: "write:s1", target: li, x: 120, y: 60, viewport: { w: 1200, h: 600 }, note: "This list scrolls past the fold", now: new Date("2026-01-02T03:04:05Z") });
+    ok(rec.target.path === "#claims > li.claim:nth-of-type(1)" && rec.target.text === "A claim about the race" && rec.point.fx === 0.1 && rec.point.fy === 0.1, "notes: a record finds its element by a short path from the nearest id, with the nearby text and the point as a fraction of the window");
+    const ta = { tagName: "TEXTAREA", id: "", classList: [], value: "x".repeat(200) + "HERE" + "y".repeat(200), selectionStart: 202 };
+    ok(notesMod.snippetOf(ta).includes("HERE") && notesMod.snippetOf(ta).length <= 80, "notes: in a text field the snippet is the words around the caret, never the whole text");
+    ok(notesMod.validateRecord(rec).length === 0 && notesMod.validateRecord({ ...rec, note: " " }).length === 1 && notesMod.validateRecord({ ...rec, extra: 1 }).length === 1, "notes: the record validates, and an empty note or an unknown field is refused");
+    j = await (await post({ command: "note.add", args: { record: rec } })).json();
+    ok(j.ok && j.result.id === rec.id, "notes: note add keeps a place note through the CLI");
+    j = await (await post({ command: "note.add", args: { record: { ...rec, note: "" } } })).json();
+    ok(!j.ok && /not a valid record/.test(j.error), "notes: an invalid record is refused and not kept");
+    r = ecli(["note", "add", "--actor", "author", "--note", "From the shell"]);
+    ok(r.code === 0, "notes: a plain note can be left from the shell");
+    r = ecli(["note", "add", "--actor", "model", "--note", "A model note"]);
+    ok(r.code === 1 && /denied/.test(r.out.error), "notes: under an empty table a model cannot leave a note");
+    j = await (await post({ command: "note.list", args: { surface: "trellising-desk" } })).json();
+    const kept = readFileSync(join(ep, "ui-notes.ndjson"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    ok(j.ok && j.result.notes.length === 1 && j.result.notes[0].note === rec.note && kept.length === 2 && kept.every((n) => n.by && n.by.class === "author"), "notes: note list returns a surface's notes, each kept with who left it");
   } finally { srv.close(); }
   const msrv = makeServer({ paper: ep, clones: `inv=${ek}`, actor: "model", actorId: "check" });
   await new Promise((res) => msrv.listen(0, "127.0.0.1", res));

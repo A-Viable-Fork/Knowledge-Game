@@ -191,6 +191,7 @@
 | `api/skins.js` | the skin registry (Phase KG-8). |
 | `api/submission.js` | the submission reading surface's data layer (Phase KG-11, spec dependency: the submission- decomposition bundles merged into epistack-competition, KG-11 Step 0). |
 | `api/sync.js` | sync policy (Phase KG-6b). |
+| `api/ui-notes.js` | the place-note record, shared by every surface that takes notes on its own interface: a note the person leaves at a point on the screen (right-click on a desktop, long-press on a phone), with where it was left, so a later reader (the person, a collaborator, an agent) can find the place without asking. |
 | `api/virtual.js` | the virtual layer (Phase KG-6b). |
 | `build/check-accounts.mjs` | verifies the optional account layer's own disciplines (Phase KG-14). |
 | `build/check-assistant.mjs` | verifies the assistant extension (Phase KG-9, spec Section 6; Phase KG-9b adds provider presets, the anthropic-messages shape, and the model picker). |
@@ -380,6 +381,7 @@
 | `periphery/skin-apply.js` | applies a skin's tokens to the live document (Phase KG-8). |
 | `periphery/skin-picker.js` | the skin picker (Phase KG-8), on the vault/settings page. |
 | `periphery/submission-screen.js` | the submission reading surface (Phase KG-11). |
+| `periphery/ui-notes.js` | place notes on any page: right-click (desktop) or long-press (phone) anywhere opens a small box at that point; the note is saved as an api/ui-notes.js record through the surface's own sink, and a toggle shows every saved note as a numbered marker where it was left. |
 | `periphery/vault-screen.js` | the vault screen. |
 | `periphery/virtual-states.js` | the virtual layer's own three states (Phase KG-6b): drafted, gate-passed, submitted. |
 | `sw.js` | the PWA shell's service worker. |
@@ -883,6 +885,7 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `api/submission.js` | names | `upstream/lock.json` |
 | `api/sync.js` | names | `api/settings.js` |
 | `api/sync.js` | names | `build/check-sync-policy.mjs` |
+| `api/ui-notes.js` | names | `periphery/ui-notes.js` |
 | `api/virtual.js` | imports | `vendor/api/providers/local-provider.mjs` |
 | `api/virtual.js` | imports | `vendor/kernel/store/apply.mjs` |
 | `api/virtual.js` | names | `api/outbox.js` |
@@ -1059,6 +1062,7 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `build/check-the-registry.mjs` | imports | `vendor/kernel/schema/type-hash.mjs` |
 | `build/check-the-registry.mjs` | names | `build/found-community.mjs` |
 | `build/check-the-registry.mjs` | names | `vendor/scaffolder/new-kernel.mjs` |
+| `build/check-trellising.mjs` | imports | `api/ui-notes.js` |
 | `build/check-trellising.mjs` | imports | `trellising/cli.mjs` |
 | `build/check-trellising.mjs` | imports | `trellising/core/commands.mjs` |
 | `build/check-trellising.mjs` | imports | `trellising/desk/serve.mjs` |
@@ -1068,6 +1072,7 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `build/check-trellising.mjs` | imports | `trellising/lib/paper.mjs` |
 | `build/check-trellising.mjs` | imports | `trellising/lib/permissions.mjs` |
 | `build/check-trellising.mjs` | imports | `trellising/lib/yaml-subset.mjs` |
+| `build/check-trellising.mjs` | names | `index.html` |
 | `build/check-trellising.mjs` | names | `README.md` |
 | `build/check-trellising.mjs` | names | `trellising/cli.mjs` |
 | `build/check-trellising.mjs` | names | `trellising/lib/paper.mjs` |
@@ -1584,6 +1589,8 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `periphery/submission-screen.js` | imports | `periphery/card.js` |
 | `periphery/submission-screen.js` | names | `api/submission.js` |
 | `periphery/submission-screen.js` | names | `periphery/card.js` |
+| `periphery/ui-notes.js` | imports | `api/ui-notes.js` |
+| `periphery/ui-notes.js` | names | `api/ui-notes.js` |
 | `periphery/vault-screen.js` | imports | `periphery/skin-picker.js` |
 | `periphery/vault-screen.js` | names | `api/pins.js` |
 | `periphery/vault-screen.js` | names | `api/settings.js` |
@@ -1829,6 +1836,7 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `trellis/status-ledger.md` | names | `api/signatures.js` |
 | `trellis/status-ledger.md` | names | `api/skins.js` |
 | `trellis/status-ledger.md` | names | `api/sync.js` |
+| `trellis/status-ledger.md` | names | `api/ui-notes.js` |
 | `trellis/status-ledger.md` | names | `api/virtual.js` |
 | `trellis/status-ledger.md` | names | `app/fixtures/knowledge-game.snapshot.json` |
 | `trellis/status-ledger.md` | names | `app/fixtures/lhc.snapshot.json` |
@@ -1916,6 +1924,7 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `trellis/status-ledger.md` | names | `periphery/signing-panel.js` |
 | `trellis/status-ledger.md` | names | `periphery/skin-apply.js` |
 | `trellis/status-ledger.md` | names | `periphery/skin-picker.js` |
+| `trellis/status-ledger.md` | names | `periphery/ui-notes.js` |
 | `trellis/status-ledger.md` | names | `periphery/vault-screen.js` |
 | `trellis/status-ledger.md` | names | `periphery/virtual-states.js` |
 | `trellis/status-ledger.md` | names | `root.css` |
@@ -1944,6 +1953,7 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `trellis/status-ledger.md` | names | `vendor/scaffolder/new-kernel.mjs` |
 | `trellising/cli.mjs` | imports | `trellising/core/commands.mjs` |
 | `trellising/cli.mjs` | imports | `trellising/node/io.mjs` |
+| `trellising/core/commands.mjs` | imports | `api/ui-notes.js` |
 | `trellising/core/commands.mjs` | imports | `trellising/lib/compile.mjs` |
 | `trellising/core/commands.mjs` | imports | `trellising/lib/hash.mjs` |
 | `trellising/core/commands.mjs` | imports | `trellising/lib/kernel-read.mjs` |
@@ -1952,6 +1962,7 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `trellising/core/commands.mjs` | imports | `trellising/lib/paper.mjs` |
 | `trellising/core/commands.mjs` | imports | `trellising/lib/permissions.mjs` |
 | `trellising/core/commands.mjs` | imports | `trellising/lib/yaml-subset.mjs` |
+| `trellising/core/commands.mjs` | names | `api/ui-notes.js` |
 | `trellising/desk/serve.mjs` | imports | `trellising/cli.mjs` |
 | `trellising/desk/serve.mjs` | names | `index.html` |
 | `trellising/lib/compile.mjs` | names | `design/contract.json` |
@@ -1965,10 +1976,12 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `trellising/lib/permissions.mjs` | imports | `trellising/lib/hash.mjs` |
 | `trellising/node/io.mjs` | imports | `trellising/core/commands.mjs` |
 | `trellising/README.md` | names | `api/design-contract.js` |
+| `trellising/README.md` | names | `api/ui-notes.js` |
 | `trellising/README.md` | names | `app/style.css` |
 | `trellising/README.md` | names | `build/check-trellising.mjs` |
 | `trellising/README.md` | names | `design/contract.json` |
 | `trellising/README.md` | names | `index.html` |
+| `trellising/README.md` | names | `periphery/ui-notes.js` |
 | `trellising/README.md` | names | `trellis/status-ledger.md` |
 | `trellising/README.md` | names | `trellising/cli.mjs` |
 | `trellising/README.md` | names | `trellising/desk/serve.mjs` |
