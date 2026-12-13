@@ -6,19 +6,21 @@
 //   grounding. A node whose declared grade exceeds what it earned is flagged as a declared-vs-earned
 //   divergence, the same reading community.api.gaps() already performs; a terminal (characterizedGaps)
 //   renders as a withheld-record leaf; a crux (reconciliations) renders as a candidate frontier, never
-//   a settled answer.
+//   a settled answer. The readiness frontier comes from api/frontier.js (frontierGaps over the same
+//   gaps and characterizedGaps reads and the community's links); this screen renders its
+//   frontier_candidates as candidates, as it renders the crux, and computes no frontier itself.
 // Contract: renderGraphScreen(container, ctx) -> void. ctx = { graph: {entries, links}
 //   (community.raw.state's own shape), read(query), gaps(query), characterizedGaps(query),
 //   reconciliations(query), glossary(), focus: identity|null, transforms(pack)?, runTransform(id,
 //   input)?, kernelView()? (api/compute/kernel-view.js, for Step 3's transform-on-graph: the K shape
 //   algebra.recompute-grade and graph.project consume) }. buildGraphView(ctx) -> { nodes: [{id, x, y,
-//   layer, kind, statement, declaredGrade, earnedGrade, diverges, terminal, crux}], edges: [{from, to,
-//   kind, contested}], legendLinks: [{kind, description}], legendGrades: [{grade, description}] }, the
-//   exact DOM-free resolution the render path uses, mirroring periphery/contribute-screen.js's
-//   glossaryHelpFor and periphery/compute-screen.js's computePickerRows, so build/check-graph.mjs
-//   exercises precisely what would render. recomputeGradesOverNodes(runTransform, kernel, nodeIds) ->
-//   Map<identity, grade>, and projectOntoNodes(runTransform, kernel, nodeIds) -> the projected kernel,
-//   both DOM-free, Step 3's transform-on-graph resolved the same way.
+//   layer, kind, statement, declaredGrade, earnedGrade, diverges, terminal, crux, frontier}], edges:
+//   [{from, to, kind, contested}], legendLinks: [{kind, description}], legendGrades: [{grade,
+//   description}] }, the exact DOM-free resolution the render path uses, mirroring periphery/
+//   contribute-screen.js's glossaryHelpFor and periphery/compute-screen.js's computePickerRows, so
+//   build/check-graph.mjs exercises precisely what would render. recomputeGradesOverNodes(
+//   runTransform, kernel, nodeIds) -> Map<identity, grade>, and projectOntoNodes(runTransform, kernel,
+//   nodeIds) -> the projected kernel, both DOM-free, Step 3's transform-on-graph resolved the same way.
 // Invariant: read-only, rung 1. Clicking a node opens an inspect panel; there is no landing path, no
 //   propose, from this screen. Every link-kind and grade label resolves from ctx.glossary() (the
 //   vendored kernel/schema/glossary.mjs); this module authors no label of its own. The crux is always
@@ -28,6 +30,7 @@
 //   propose.
 "use strict";
 import { layout } from "./graph-layout.js";
+import { frontierGaps } from "../api/frontier.js";
 import { renderHelpAsterisk } from "./help-asterisk.js";
 
 // two element builders: html() for the chrome around the graph, svgEl() for the graph itself. Kept
@@ -66,8 +69,12 @@ export function buildGraphView(ctx) {
 
   const rows = ctx.read({});
   const rowsByIdentity = new Map(rows.map((r) => [r.identity, r]));
-  const gapIdentities = new Set((ctx.gaps({}) || []).map((g) => g.identity));
-  const terminalIdentities = new Set((ctx.characterizedGaps({}) || []).map((g) => g.identity));
+  const gapRows = ctx.gaps({}) || [];
+  const terminalRows = ctx.characterizedGaps({}) || [];
+  const gapIdentities = new Set(gapRows.map((g) => g.identity));
+  const terminalIdentities = new Set(terminalRows.map((g) => g.identity));
+  // the readiness frontier, read from the api layer (api/frontier.js) and rendered as candidates.
+  const frontierIdentities = new Set(frontierGaps({ gaps: gapRows, characterizedGaps: terminalRows, links: ctx.graph.links }).frontier_candidates);
   const reconciliations = ctx.reconciliations({}) || [];
 
   // crux candidates and contested edges: only reconciliations whose both sides are actually rendered
@@ -95,6 +102,7 @@ export function buildGraphView(ctx) {
       diverges: gapIdentities.has(n.id),
       terminal: terminalIdentities.has(n.id),
       crux: cruxIdentities.has(n.id),
+      frontier: frontierIdentities.has(n.id),
     };
   });
   const viewEdges = edges.map((e) => ({
@@ -132,6 +140,7 @@ function nodeCard(n, ctx, onInspect, recomputedGrade) {
   if (n.diverges) classes.push("graph-node-diverges");
   if (n.terminal) classes.push("graph-node-terminal");
   if (n.crux) classes.push("graph-node-crux");
+  if (n.frontier) classes.push("graph-node-frontier");
   const height = recomputedGrade !== undefined ? 78 : 64;
   const g = svgEl("g", { class: classes.join(" "), transform: `translate(${n.x},${n.y})`, tabindex: "0", role: "button", "aria-label": `inspect ${n.id}` });
   const rect = svgEl("rect", { x: 0, y: 0, width: 160, height, rx: 6 });
@@ -167,6 +176,12 @@ function nodeCard(n, ctx, onInspect, recomputedGrade) {
     flag.textContent = "!";
     g.appendChild(flag);
   }
+  if (n.frontier) {
+    // the readiness mark: a frontier candidate from api/frontier.js, never a decided order of work.
+    const flag = svgEl("text", { x: 115, y: 16, class: "graph-node-frontier-flag" });
+    flag.textContent = "\u2192";
+    g.appendChild(flag);
+  }
   g.addEventListener("click", () => onInspect(n));
   g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") onInspect(n); });
   return g;
@@ -188,9 +203,10 @@ function inspectPanel(mount, n, ctx) {
   mount.innerHTML = "";
   if (!n) return;
   const cruxNote = n.crux ? "This claim sits on the crux frontier: a candidate, not a decided answer." : null;
+  const frontierNote = n.frontier ? "a readiness frontier candidate: no other open gap sits in its support cone, so it can be worked now; a candidate, not a decided order of work" : null;
   const asterisk = renderHelpAsterisk({
     description: `${n.kind || "?"}: ${n.statement || ""}`,
-    whenToUse: `declared ${n.declaredGrade || "?"}, earned ${n.earnedGrade || "?"}${n.diverges ? " (declared exceeds earned)" : ""}${n.terminal ? "; a withheld-record leaf, characterized as an open gap" : ""}${cruxNote ? "; " + cruxNote : ""}`,
+    whenToUse: `declared ${n.declaredGrade || "?"}, earned ${n.earnedGrade || "?"}${n.diverges ? " (declared exceeds earned)" : ""}${n.terminal ? "; a withheld-record leaf, characterized as an open gap" : ""}${frontierNote ? "; " + frontierNote : ""}${cruxNote ? "; " + cruxNote : ""}`,
     label: n.id,
   });
   mount.appendChild(html("div", { class: "graph-inspect-panel" }, html("p", { class: "graph-inspect-id" }, n.id), asterisk));

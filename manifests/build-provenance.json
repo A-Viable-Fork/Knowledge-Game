@@ -418,7 +418,7 @@
     "periphery/filter-bar.js": "164d508d816a4dbbde50e8cb6063cfde5a42097828038a6c405754a9475b39a4",
     "periphery/gate-feedback.js": "021e8d14bc81e0a8f447db6ca55905dd89aa151d6d5ab5aff52902e70ca5e883",
     "periphery/graph-layout.js": "a5e30adb0bdcfe6a6e75339f1ae6522d15fca80253b9f97527eb249ea5b75662",
-    "periphery/graph-screen.js": "e15097ddbf838ecf2b89a5e62af9c1a6a10b822124c0f132de3f6cfb011202bc",
+    "periphery/graph-screen.js": "4d73a997455096e13cd341f695da958916477f4da9fd37974a33329e01500dcd",
     "periphery/help-asterisk.js": "4836a3ea518424f5ce5e460e711aaf1c8024e721d45c1b7fdf7f1db89a64d8ff",
     "periphery/inbound-screen.js": "dd6a4fcd6cb757d2cf1aa60086fac88409b4c57fd4f0118c6483ef871c21f2d8",
     "periphery/kernel-designer-screen.js": "c98fa3a03e910637c273d582a91dfca3cc1d99bb67102288c8b31ed48374f3ec",
@@ -437,7 +437,7 @@
     "periphery/vault-screen.js": "ade62811082d28bc3d9a4e9dea7105bead44354a4c7b140a37d7ee34b5f9c5c8",
     "periphery/virtual-states.js": "07e4ef58b69946d84140a9fe6e72590ca08fa8f6924fc680c2d5cd4dce58218f",
     "root.css": "0ec5e91609f951a44d79ea39743583ee912baa2246a58957fc36f6db79dbda1b",
-    "sw.js": "df209657093c2bef642ee4402142c59c72fa94191abe4a3133ff3bc7636795f5",
+    "sw.js": "9618993bbd3a9162d789a90baac4fc8d2fe798c79f53a3aed58776e265b318ff",
     "trellis/design-axioms.md": "2c6dbb7d949ac8c26d97aab41e0c0d16ca5b2ed4c3afb2a6bfc50965097e47cc",
     "trellis/exclusion-reservoir.md": "810018471b19308492c9919ea43c8410eff68e2eb8fcf1ff3375fe78f6ce605b",
     "trellis/governing-trellis.md": "0b13b492428257d9871592bcad676706b4bae28729614b8954db3e911277709f",
@@ -522,6 +522,8 @@
     "vendor/kernel/store/patch-ledger.js": "c59ba0597441dc4a2f4b14487f288ade482e960b33024b8f3fb3286d1f86b6fa",
     "vendor/kernel/store/state.mjs": "6bcaa779ffdc676385ed658fc2fa9b65eb06b3972d0fc4b922731ce51da5a505",
     "vendor/scaffolder/kernel-config.schema.json": "f88eb3ee7608b5833cd535a01628993b59e83266abf092718bc3a0775d704d46",
-    "vendor/scaffolder/new-kernel.mjs": "63456d8be5e096d5bb2a292c7c850d14a3f961bec69bb32ef742acc5d2336442"
+    "vendor/scaffolder/new-kernel.mjs": "63456d8be5e096d5bb2a292c7c850d14a3f961bec69bb32ef742acc5d2336442",
+    "api/frontier.js": "c3ee51ecb4c5a47610b7a31c48403f5c9060c8db53325e9a2733896bf31c6aeb",
+    "build/check-frontier.mjs": "0bf511e812fcf8df9fd7b5329ffdac2380741699e22d5a59552c149571916233"
   }
 }

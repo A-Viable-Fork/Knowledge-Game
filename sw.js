@@ -38,6 +38,7 @@ const PRECACHE_URLS = [
   "api/extension.js",
   "api/feed.js",
   "api/filter.js",
+  "api/frontier.js",
   "api/governance-hash.js",
   "api/inbound-gate.js",
   "api/kernel-designer.js",
