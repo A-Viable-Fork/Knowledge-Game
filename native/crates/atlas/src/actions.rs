@@ -2,8 +2,8 @@
 //   writes at `ACTIONS_PATH`, or from the file `--actions` names.
 // Contract: `load(path)` returns the list, or an empty list with a note that says why (no list on
 //   this machine, or a list in another shape). It never fails the app.
-// Invariant: the list is read each start, never copied into the source, and nothing here or in the
-//   palette runs an action: the palette shows it and says where to run it for now.
+// Invariant: the list is read each start, never copied into the source, and nothing here runs an
+//   action: opening one goes through the launcher (launch.rs), never a process of this app.
 
 use atlas_core::commands::{ACTIONS_PATH, Action, parse_actions};
 use bevy::prelude::*;

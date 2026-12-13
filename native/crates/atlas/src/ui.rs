@@ -160,6 +160,7 @@ pub fn panels(
     vp: Res<Viewport>,
     time: Res<Time>,
     actions: Res<crate::actions::Actions>,
+    launcher: Res<crate::launch::Launcher>,
 ) {
     let Ok(ctx) = contexts.ctx_mut() else { return };
     let ctx = ctx.clone();
@@ -569,7 +570,11 @@ pub fn panels(
                 for e in &entries {
                     let (name, about, key) = match e {
                         Entry::Command(d) => (d.name.to_string(), d.about.to_string(), Some(d.key)),
-                        Entry::Action(a) => (a.name.clone(), if a.sudo { format!("{} (asks for your password)", a.about) } else { a.about.clone() }, None),
+                        Entry::Action(a) => {
+                            let about = if a.sudo { format!("{} (asks for your password)", a.about) } else { a.about.clone() };
+                            let about = if launcher.can_open(&a.id) { format!("{about} \u{b7} Enter opens its window") } else { about };
+                            (a.name.clone(), about, None)
+                        }
                     };
                     ui.horizontal(|ui| {
                         let t = egui::RichText::new(format!("{name}\n")).size(13.0).strong().color(c32(pal.ink));
@@ -589,13 +594,22 @@ pub fn panels(
                 }
                 if let Some(n) = &actions.note {
                     ui.label(egui::RichText::new(n).size(11.0).color(c32(pal.muted)));
+                } else if let (Some(n), false) = (&launcher.note, actions.list.is_empty()) {
+                    ui.label(egui::RichText::new(n).size(11.0).color(c32(pal.muted)));
                 }
                 ui.label(egui::RichText::new(format!("{} commands \u{b7} Enter runs the first \u{b7} Esc closes", COMMANDS.len())).size(11.0).color(c32(pal.muted)));
                 match chosen {
                     Some(Entry::Command(d)) => run(u, d.cmd),
                     Some(Entry::Action(a)) => {
                         u.palette = false;
-                        u.notices.push(format!("{} runs from the Research OS menu for now; the map lists it but does not run it.", a.name));
+                        if launcher.can_open(&a.id) {
+                            match launcher.open(&a.id) {
+                                Ok(_) => u.notices.push(format!("Opened {}; its window shows what it runs.", a.name)),
+                                Err(e) => u.notices.push(format!("{} did not open: {e}", a.name)),
+                            }
+                        } else {
+                            u.notices.push(format!("{} runs from the Research OS menu; the launcher does not offer it here.", a.name));
+                        }
                     }
                     None => {}
                 }

@@ -167,10 +167,14 @@ Search (`/`) matches ids and words in every galaxy the view shows, filtered by c
 matches are listed dimmed, and Enter flies to the first. The command palette (`P`) lists the map's
 commands from one table, `atlas-core/src/commands.rs`, each with its key (`/`, `C` for the focused
 claim's card, `U`, `T`), then the node's routine actions read at start from
-`/etc/research-os/actions.json` (or `--actions FILE`). The palette shows an action and never runs
-it; launching waits for Research_OS's local service. `tests/commands.rs` checks that every command
-has one key and one palette entry, that the list is read in Research_OS's shape, and that the
-app's reader holds no copy of the list and no way to run a program.
+`/etc/research-os/actions.json` (or `--actions FILE`). Enter on an action asks Research_OS's
+launcher, a local service at `$XDG_RUNTIME_DIR/research-os/launcher.sock` (or `--launcher SOCKET`),
+to open its window, and the app starts no process itself; an action the launcher does not offer
+says so and runs from the Research OS menu. `atlas-core/src/launch.rs` holds the wire: one JSON
+line asked, one answered. `tests/commands.rs` checks that every command has one key and one
+palette entry, that the list is read in Research_OS's shape, and that the app holds no copy of the
+list and no way to run a program, with the socket only in the wire's module; `atlas-core
+tests/launch.rs` checks the lines asked and the answers read against a stand-in socket.
 
 ## The support layer
 

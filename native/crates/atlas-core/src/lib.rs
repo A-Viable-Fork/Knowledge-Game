@@ -7,6 +7,7 @@
 pub mod camera;
 pub mod commands;
 pub mod kernel;
+pub mod launch;
 pub mod layout;
 pub mod search;
 pub mod state;

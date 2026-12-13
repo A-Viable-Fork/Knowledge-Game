@@ -10,6 +10,7 @@ mod args;
 mod capture;
 mod input;
 mod io;
+mod launch;
 mod scene;
 mod state;
 mod ui;
@@ -168,6 +169,7 @@ fn main() {
     .insert_resource(vp)
     .insert_resource(ui)
     .insert_resource(actions::load(args.actions.as_deref()))
+    .insert_resource(launch::connect(args.launcher.as_deref()))
     .insert_resource(Flight::default())
     .insert_resource(FontSet { display: Handle::default(), text: Handle::default(), semi: Handle::default(), measure: fonts })
     .init_resource::<scene::Spawned>()

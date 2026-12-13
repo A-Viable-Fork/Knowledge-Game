@@ -1,0 +1,92 @@
+// Role: tests of the launcher wire (atlas-core launch.rs) against the shapes Research_OS's launcher writes.
+// Contract: `cargo test -p atlas-core --test launch`.
+// Invariant: every id here is invented or one of the module's built-in ids; the one socket is a stand-in in the
+//   system temp directory.
+
+use atlas_core::launch::{LIST_LINE, ask, launcher_socket, parse_answer, parse_list, run_line};
+use std::path::Path;
+
+#[test]
+fn the_socket_is_the_launchers_own_path() {
+    assert_eq!(
+        launcher_socket(Path::new("/run/user/1000")),
+        Path::new("/run/user/1000/research-os/launcher.sock")
+    );
+}
+
+#[test]
+fn a_request_carries_an_op_and_an_id_and_nothing_more() {
+    assert_eq!(LIST_LINE, "{\"op\":\"list\"}\n");
+    assert_eq!(
+        run_line("gate").unwrap(),
+        "{\"op\":\"run\",\"id\":\"gate\"}\n"
+    );
+    for bad in [
+        "",
+        "Gate",
+        "gate;rm -rf ~",
+        "gate\",\"args\":[\"x",
+        "../gate",
+        "gate\n",
+    ] {
+        assert!(run_line(bad).is_err(), "{bad:?} must be refused");
+    }
+}
+
+#[test]
+fn the_list_gives_ids_and_refuses_another_shape() {
+    let ok = r#"{"ok":true,"actions":[{"id":"gate","name":"Run the gate","about":"Runs checks","sudo":false},{"id":"apply","name":"Apply","about":"Rebuilds","sudo":true}]}"#;
+    assert_eq!(
+        parse_list(ok).unwrap(),
+        vec!["gate".to_string(), "apply".to_string()]
+    );
+    assert_eq!(
+        parse_list(r#"{"ok":false,"why":"list takes no other field"}"#).unwrap_err(),
+        "list takes no other field"
+    );
+    assert!(parse_list(r#"{"ok":true,"actions":[{"id":"gate","name":"G","about":"","sudo":false,"window":"/nix/store/x"}]}"#).is_err(), "a path is never accepted");
+    assert!(
+        parse_list(r#"{"ok":true,"actions":[{"id":"Gate;x","name":"G","about":"","sudo":false}]}"#)
+            .is_err()
+    );
+    assert!(parse_list(r#"{"ok":true}"#).is_err());
+    assert!(parse_list("not json").is_err());
+}
+
+#[test]
+fn a_run_answer_is_an_opened_id_or_a_reason() {
+    assert_eq!(
+        parse_answer("{\"ok\":true,\"id\":\"gate\"}\n").unwrap(),
+        "gate"
+    );
+    assert_eq!(
+        parse_answer(r#"{"ok":false,"why":"its window is already open"}"#).unwrap_err(),
+        "its window is already open"
+    );
+    assert!(parse_answer(r#"{"ok":true,"id":"gate","run":"sh"}"#).is_err());
+    assert!(parse_answer(r#"{"ok":true}"#).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn ask_sends_one_line_and_reads_the_answer() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+    let dir = std::env::temp_dir().join(format!("atlas-launch-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let sock = dir.join("launcher.sock");
+    let _ = std::fs::remove_file(&sock);
+    let listener = UnixListener::bind(&sock).unwrap();
+    let stand_in = std::thread::spawn(move || {
+        let (s, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&s).read_line(&mut line).unwrap();
+        (&s).write_all(b"{\"ok\":true,\"id\":\"gate\"}\n").unwrap();
+        line
+    });
+    let got = ask(&sock, &run_line("gate").unwrap()).and_then(|t| parse_answer(&t));
+    assert_eq!(got.unwrap(), "gate");
+    assert_eq!(stand_in.join().unwrap(), "{\"op\":\"run\",\"id\":\"gate\"}\n");
+    assert!(ask(&dir.join("absent.sock"), LIST_LINE).unwrap_err().starts_with("no launcher at"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
