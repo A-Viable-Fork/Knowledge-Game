@@ -7,10 +7,9 @@
 
 use crate::input::{fly, go_to_claim, open};
 use crate::state::*;
-use atlas_core::kernel::Glyph;
 use atlas_core::commands::{COMMANDS, Entry, palette};
 use atlas_core::search::search_atlas;
-use atlas_core::state::{ClaimState, claim_state, glyph_state};
+use atlas_core::state::{ClaimState, claim_state};
 use atlas_theme::{Colour, Shape, StarInput, StateName, Theme};
 use atlas_core::world::ClaimKey;
 use atlas_core::zoom;
@@ -166,7 +165,7 @@ pub fn panels(
     let ctx = ctx.clone();
     let u = &mut *ui_state;
     let pal = Pal::of(&themes.sky);
-    let state_col = |gi: usize, g: Glyph| themes.of(gi).style(StateName::of(glyph_state(g))).color;
+    let state_col = |gi: usize, st: ClaimState| themes.of(gi).style(StateName::of(st)).color;
 
     // which galaxy the lens panel edits
     let (vx, vy) = (cam.x, cam.y);
@@ -190,7 +189,7 @@ pub fn panels(
         let live: Vec<usize> = (0..a.galaxies.len()).filter(|&g| a.live(g, u.os)).collect();
         // killed claims show in both views, dimmed (D5), so both counts include them
         let claims: usize = live.iter().map(|&g| a.galaxies[g].kernel.claims.len()).sum();
-        let killed: usize = live.iter().map(|&g| a.galaxies[g].kernel.claims.iter().filter(|c| c.glyph == Glyph::Killed).count()).sum();
+        let killed: usize = live.iter().map(|&g| a.galaxies[g].kernel.claims.iter().filter(|c| claim_state(c) == ClaimState::Killed).count()).sum();
         let snap = if u.os {
             let held: usize = live.iter().map(|&g| a.galaxies[g].kernel.claims.iter().filter(|c| c.held).count()).sum();
             format!("Full record \u{b7} {} essays \u{b7} {claims} claims \u{b7} {killed} killed \u{b7} {held} held", live.len())
@@ -226,17 +225,19 @@ pub fn panels(
                     let lens = &mut atlas.0.galaxies[gi].lens;
                     if cur {
                         ui.horizontal_wrapped(|ui| {
-                            for g in [Glyph::Read, Glyph::Secondary, Glyph::Conjecture] {
-                                chip(ui, pal, lens.glyph_mut(g), g.name(), state_col(gi, g));
+                            for st in [ClaimState::Read, ClaimState::Secondary, ClaimState::Conjecture] {
+                                if let Some(on) = lens.state_mut(st) {
+                                    chip(ui, pal, on, st.name(), state_col(gi, st));
+                                }
                             }
                             chip(ui, pal, &mut lens.weak_only, "weakest links", pal.ink);
-                            chip(ui, pal, &mut lens.killed, "killed", state_col(gi, Glyph::Killed));
+                            chip(ui, pal, &mut lens.killed, "killed", state_col(gi, ClaimState::Killed));
                             if u.os {
                                 chip(ui, pal, &mut lens.held_only, "held only", themes.of(gi).states.held.color);
                             }
                         });
                     } else {
-                        let mut on: Vec<&str> = Glyph::ALL.iter().filter(|g| lens.glyph(**g)).map(|g| g.name()).collect();
+                        let mut on: Vec<&str> = ClaimState::CLAIM.iter().filter(|st| lens.state(**st)).map(|st| st.name()).collect();
                         if lens.weak_only {
                             on.push("weakest links only");
                         }
@@ -438,7 +439,7 @@ pub fn panels(
                     ui.horizontal_wrapped(|ui| {
                         meta(ui, pal, "Kind", c.kind.name(), pal.ink);
                         meta(ui, pal, "Mark", c.mark.name(), pal.ink);
-                        meta(ui, pal, "Glyph", c.glyph.name(), state_col(key.galaxy, c.glyph));
+                        meta(ui, pal, "State", claim_state(c).name(), state_col(key.galaxy, claim_state(c)));
                         meta(ui, pal, "id", &c.id, pal.ink);
                     });
                     let part = a.part_of(key).map(|p| g.kernel.parts[p].title.clone()).unwrap_or_default();
