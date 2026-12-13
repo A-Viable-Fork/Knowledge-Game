@@ -1,13 +1,13 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "39b30bce0efa99810e77fe90677bf8adb241a4e3",
+  "source_commit": "673c6f9ad45e036e93117985ab2eab8f1ff3660d",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "371eff66b4c3746b7aee4d8d1687c09dde78de984333d1d8d5f42504c10ec013",
+  "artifact_hash": "afa0ff9479706ea393ebb5ab58ef79d323b04841454647603f910c0b08276eeb",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
@@ -463,7 +463,7 @@
     "trellising/README.md": "ce2e90fea375c7a044844f36af4e1412d5286b8553685141757c57e02d220b1e",
     "trellising/cli.mjs": "bc5c96cf68cc2d8b8c7b163d4b6221c3b7db703596280a9b2b0e543a3107b4f7",
     "trellising/desk/desk.css": "64e76677415a8bd171d928a3cd78520c598f7edb0db000c7aa09a96b71babc3e",
-    "trellising/desk/desk.js": "7bb6ef69f154218fb7662f5f45a101aef77e9f62f93df1c2dbb2643e587a2059",
+    "trellising/desk/desk.js": "dab0c5e00a328b39726990696fa35fc05538910c101dbc0ee9269fed40e312c9",
     "trellising/desk/index.html": "832ab1bf3a5edb3d0ee0be12dd2668fafa8f941a6ab18dfacb991b475b50ad08",
     "trellising/desk/serve.mjs": "40521a826c160904323759f2135aea1791e2aab7c8f0e2bc633a5aa2fb2ca8df",
     "trellising/desk/views.js": "67f51e3a73a37af6fc9837154d91093eb7a01165671389ee362dfe700f367252",
