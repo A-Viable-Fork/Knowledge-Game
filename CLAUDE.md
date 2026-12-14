@@ -4,7 +4,7 @@ A mobile feed over communities of typed, graded claims, and the first app for th
 
 ## Shared conventions
 
-The conventions every A-Viable-Fork repository shares are A-Viable-Fork/Repo-Infrastructure `kit/CONVENTIONS.md`. This repository has not vendored the kit yet (Repo-Infrastructure `ADOPT.md`); until it does, their core:
+The conventions every A-Viable-Fork repository shares are A-Viable-Fork/Repo-Infrastructure `kit/CONVENTIONS.md`. This repository vendors the kit in `.infra/` (pinned by `infra.lock.json`, never edited) for its repository map, and does not import the conventions yet; their core:
 
 - No em or en dashes in authored text: commas, semicolons, colons, periods, or " - ".
 - Say what a thing is, not what it is not. Terse prose; a list or table only for list-shaped content.
@@ -21,6 +21,7 @@ The suite is `node build/check-*.mjs`, one script per property; each exits non-z
 - `cd communities/epistack-competition && node build/check.mjs` and `cd communities/the-registry && node build/check.mjs`: each founded community's self-contained check.
 - `node build/emit-fixtures.mjs && git diff --exit-code app/fixtures`: fixtures are reproducible.
 - `node build/emit-rooms.mjs && git diff --exit-code app/fixtures communities/rooms`: room snapshots and cards are reproducible.
+- `node .infra/run.mjs` (run before `check-release`): the kit gate. `infra.json` enables only `repomap`: `REPO-MAP.md` is rendered by `node .infra/tools/repo-map.mjs` from Role headers and `repo-map-manifest.json`, and the gate fails when any file or directory has no description or the committed map differs from a fresh render. After adding, removing or renaming a file, describe it (a Role header, or an entry in the manifest for files the map reads no header from, Rust included), regenerate the map, then the release hash.
 
 The checks that bind the Tier 0 constraints (trellis/governing-trellis.md): `check-substrate` (vendored files match `upstream/lock.json`, lock commit matches the submodule), `check-imports` (one-way trust boundary), `check-egress` (no undeclared network destination), `check-ranking-separation` (ranking moves no grade), `check-vault` and `check-profile-leak` (vault data never enters a bundle), `check-ladder` (three distinct contribution states, forbidden words absent), `check-conformance-read` and `check-conformance-write` (an independent client reproduces the app), `check-neutrality` (founded artifacts name no client), `check-knowledge-game` (governance claims compute `checked`), `check-stages` (`trellis/stage-manifest.json` against git history), `check-references` (every `// Governs: claim-N` resolves; regenerates `docs/blast-radius.md`).
 
@@ -53,5 +54,5 @@ The checks need the submodule (`git clone --recurse-submodules`, README.md) and 
 - Every gap marker has a row in `trellis/sorry-ledger.md` with ids `SK-n` (trellis/sorry-ledger.md, Format). An excluded pattern enters `trellis/exclusion-reservoir.md` with its reactivation condition (its header).
 - A claim's behavior is bound in code by a `// Governs: claim-N: <sentence>` comment (build/check-references.mjs). Code files open with `Role:`, `Contract:` and `Invariant:` header lines (practice in `build/`, `sw.js`).
 - After adding, removing or changing any file: `node build/compute-release-hash.mjs` rewrites `manifests/build-provenance.json`, the per-file hashes of the deployed tree, which `build/check-release.mjs` compares (both headers).
-- Generated, never hand-edited: `vendor/` (build/vendor-extract.mjs), `docs/blast-radius.md` (build/check-references.mjs), the `sw.js` precache list (build/shell-files.mjs), `app/fixtures/` (build/emit-fixtures.mjs, build/emit-rooms.mjs), `communities/rooms/` (build/emit-rooms.mjs).
+- Generated, never hand-edited: `REPO-MAP.md` (.infra/tools/repo-map.mjs), `vendor/` (build/vendor-extract.mjs), `docs/blast-radius.md` (build/check-references.mjs), the `sw.js` precache list (build/shell-files.mjs), `app/fixtures/` (build/emit-fixtures.mjs, build/emit-rooms.mjs), `communities/rooms/` (build/emit-rooms.mjs).
 - Contributions to a community arrive as pull requests whose gate re-runs in CI; comment bundles auto-admit only under `admission_policy.comment_admission` (communities/epistack-competition/README.md).
