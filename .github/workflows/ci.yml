@@ -108,6 +108,8 @@ jobs:
         run: node build/check-inbound-gate.mjs
       - name: check-trellising
         run: node build/check-trellising.mjs
+      - name: the kit gate (repository map current, vendored kit matches its lock)
+        run: node .infra/run.mjs
       - name: check-release
         run: node build/check-release.mjs
       - name: the founded community's own self-check (self-contained, no reference back into this repository)
