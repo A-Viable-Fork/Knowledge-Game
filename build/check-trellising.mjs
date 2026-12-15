@@ -376,6 +376,51 @@ try {
   rmSync(dir, { recursive: true, force: true });
 }
 
+// ---- the command core is portable: no platform module, and an in-memory io gives the same paper ----
+console.log(H);
+console.log("CHECK-TRELLISING: the command core runs over any io (the phone's included)");
+{
+  const { readdirSync } = await import("node:fs");
+  const coreFiles = ["core/commands.mjs", ...readdirSync(join(ROOT, "trellising", "lib")).filter((f) => f.endsWith(".mjs")).map((f) => `lib/${f}`)];
+  const platform = coreFiles.filter((f) => /from\s+["']node:|require\(/.test(readFileSync(join(ROOT, "trellising", f), "utf8")));
+  ok(platform.length === 0, `core: core/ and lib/ import no platform module${platform.length ? ` (${platform.join(", ")})` : ""}`);
+  const { execute } = await import("../trellising/core/commands.mjs");
+  const pin = "a".repeat(40);
+  const kernelFiles = { "claims/claims.yaml": "# invented kernel\nclaims:\n  - id: X1\n    claim: \"An invented claim.\"\n" };
+  const memIo = () => {
+    const files = new Map();
+    return {
+      files,
+      paper: {
+        read: (r) => (files.has(r) ? files.get(r) : null), write: (r, t) => files.set(r, t), append: (r, t) => files.set(r, (files.get(r) || "") + t),
+        list: (d) => [...files.keys()].filter((k) => k.startsWith(`${d}/`)).map((k) => k.slice(d.length + 1)), where: (r) => `mem:${r}`,
+      },
+      host: { read: () => null, write: () => {}, where: (x) => `host:${x}` },
+      kernels: (c) => (c === undefined ? {} : { inv: (p, path) => (p === pin && path in kernelFiles ? kernelFiles[path] : null) }),
+      verifyPin: () => true,
+      builtinExports: () => ({}),
+      now: () => "2026-01-01T00:00:00.000Z",
+    };
+  };
+  const io = memIo();
+  const author = { actor: { class: "author", id: "author" } };
+  const steps = [
+    ["paper.init", { id: "mem", title: "An invented paper" }],
+    ["kernel.add", { name: "inv", repo: "invented/kernel", pin }],
+    ["section.add", { id: "s1", title: "One" }],
+    ["prose.write", { section: "s1", text: "Prose written on a phone.\n" }],
+    ["link.add", { section: "s1", at: "5", claim: "inv:X1", clones: "inv" }],
+    ["flag.list", { clones: "inv" }],
+  ];
+  const outs = steps.map(([c, a]) => execute(io, c, a, author));
+  ok(outs.every((o) => o.code === 0), `core: a paper is made, written and linked over an in-memory io${outs.some((o) => o.code) ? ` (${outs.find((o) => o.code).out.error})` : ""}`);
+  ok(io.files.get("manuscript/s1.md") === "Prose [@inv:X1] written on a phone.\n", "core: the link lands in memory exactly where the desktop puts it");
+  ok(outs[5].out.result.flags.length === 0, "core: a fresh link raises no flag over the in-memory kernel");
+  const denied = execute(io, "claim.order", { section: "s1", claim: "inv:X1", to: "0" }, { actor: { class: "model", id: "m" } });
+  ok(denied.code === 1 && /denied/.test(denied.out.error), "core: the permission table holds over any io (a model is refused under the empty table)");
+  ok((io.files.get("trellising.log.ndjson") || "").trim().split("\n").length === steps.length + 1, "core: each command run against the paper is logged once, the refused one included");
+}
+
 console.log(H);
 console.log(fails ? `CHECK-TRELLISING: ${fails} failure(s)` : "CHECK-TRELLISING: PASS");
 process.exit(fails ? 1 : 0);

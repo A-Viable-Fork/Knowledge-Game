@@ -61,10 +61,13 @@ Write in the editor; it saves through `prose write`, which refuses an edit that 
 
 ## Layout
 
-- `cli.mjs`: the command line and its command table.
+- `core/commands.mjs`: the command table and every command, over an io object (the paper's files, files outside it, kernels at pins, the built-in exports, the clock). It imports no platform module, so the same commands run behind the command line, the desk and the phone app.
+- `node/io.mjs`: the desktop io: a paper is a folder, a kernel is a git clone read at its pin.
+- `cli.mjs`: the command line: parses argv and runs the core over the desktop io.
+- `lib/hash.mjs`: sha256, from the vendored pure implementation (`vendor/kernel/schema/sha256.mjs`), so hashes match node:crypto's everywhere.
 - `lib/paper.mjs`: the paper as data and its validator. `lib/permissions.mjs`: the functions, actor classes and the one decision. `lib/yaml-subset.mjs`: the file format.
 - `lib/manuscript.mjs`: paragraphs, tokens, prose and the classifier. `lib/ledger.mjs`: the link ledger and the flags.
-- `lib/kernel-read.mjs`: reads claim and bank ids at a pin from a local clone, for `paper check`. It reads the `  - id: X` list layout The_Race and A_Thermodynamic_Trap use; a file in another layout resolves nothing, so its references fail rather than pass.
+- `lib/kernel-read.mjs`: reads claim and bank ids at a pin through a reader the io supplies (a git clone on a desktop), for `paper check`. It reads the `  - id: X` list layout The_Race and A_Thermodynamic_Trap use; a file in another layout resolves nothing, so its references fail rather than pass.
 - `lib/compile.mjs`: the claim field reader, the mark rule, export profiles and the renderer. `exports/`: the built-in profiles.
 - `desk/`: the desk: `serve.mjs` (local server over the CLI), `index.html`, `desk.js`, `desk.css`, `views.js` (the claim views catalogue). Marks are drawn by `api/design-contract.js`, colors come from `app/style.css` tokens.
 - `schema/paper.schema.json`: the paper bank schema.

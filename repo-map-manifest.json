@@ -59,6 +59,8 @@
     "trellis": "The governing trellis, design axioms, sorry ledger, status ledger, stage manifest, parameters register and exclusion reservoir.",
     "trellising": "Trellising, the writing desk: the paper bank schema and the command line people and agents both drive.",
     "trellising/desk": "The desk: a local page that runs only Trellising's commands.",
+    "trellising/core": "The command core: every Trellising command over an io object, with no platform module, so each surface runs the same commands.",
+    "trellising/node": "The desktop io for the command core: paper folders on disk and kernels read from git clones at their pins.",
     "trellising/exports": "Export profiles that turn a paper's claim references into another format.",
     "trellising/lib": "Trellising's library modules.",
     "trellising/schema": "The paper bank schema.",
