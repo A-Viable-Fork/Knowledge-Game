@@ -5,7 +5,7 @@
 // Invariant: the decision reads only the table it is given; there is no default preset and no hidden
 //   state. A paper starts with an empty table [ruling: operator, 2026-12-11].
 "use strict";
-import { createHash } from "node:crypto";
+import { sha256 } from "./hash.mjs";
 
 // Function ids match the CLI's command names (area.verb), the form TF-4 proposes to epistack.
 export const FUNCTIONS = [
@@ -46,5 +46,5 @@ function canonical(v) {
 export const canonicalJson = canonical;
 
 export function tableHash(permissions) {
-  return createHash("sha256").update(canonical(permissions || {})).digest("hex");
+  return sha256(canonical(permissions || {}));
 }

@@ -827,6 +827,14 @@ token change and logging a hash, never the text; link add --at keeping prose unc
 flow (type @, pick, link at the cursor, read view, compile) was driven once in a headless browser on
 2026-12-12 and is not in CI.
 
+The command core (added 2026-12-15): the commands moved from `cli.mjs` into `trellising/core/commands.mjs`,
+which reaches files, kernels and the clock only through an io object; `trellising/node/io.mjs` is the
+desktop io (a paper folder, kernels read from git clones at their pins), and sha256 comes from the
+vendored pure implementation. The CLI's behavior is unchanged: every earlier assertion of the check
+passes as before. The check adds that `core/` and `lib/` import no platform module, and that an
+in-memory io makes, writes and links a paper, puts the link where the desktop puts it, raises no flag
+on a fresh link, holds the permission table and logs each run. No phone io exists yet.
+
 ## Specified, not built
 
 Everything else in this repository is specified and not yet built, named here so the scope is

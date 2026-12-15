@@ -8,7 +8,7 @@
 //   token never changes prose(text), so a link is never a prose write and a paragraph's hash survives
 //   relinking; any other edit changes it.
 "use strict";
-import { createHash } from "node:crypto";
+import { sha256 } from "./hash.mjs";
 
 export const REF_TOKEN = /\[@([a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.:-]+)\]/g;
 export const FIXED_TOKEN = /\{\{([a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.:-]+)\}\}/g;
@@ -29,7 +29,7 @@ export function prose(text) {
   return text.replace(REF_TOKEN, " ").replace(FIXED_TOKEN, " ").replace(/\s+/g, " ").replace(/\s+([.,;:!?)])/g, "$1").trim();
 }
 
-export const proseHash = (text) => createHash("sha256").update(prose(text)).digest("hex");
+export const proseHash = (text) => sha256(prose(text));
 
 export function tokens(text) {
   const out = [];

@@ -87,9 +87,11 @@
 | `periphery` | The PWA views and producers: the feed reader, the founding flow, ranking, disclosure and every render surface; reaches the kernel only through api/. |
 | `trellis` | The governing trellis, design axioms, sorry ledger, status ledger, stage manifest, parameters register and exclusion reservoir. |
 | `trellising` | Trellising, the writing desk: the paper bank schema and the command line people and agents both drive. |
+| `trellising/core` | The command core: every Trellising command over an io object, with no platform module, so each surface runs the same commands. |
 | `trellising/desk` | The desk: a local page that runs only Trellising's commands. |
 | `trellising/exports` | Export profiles that turn a paper's claim references into another format. |
 | `trellising/lib` | Trellising's library modules. |
+| `trellising/node` | The desktop io for the command core: paper folders on disk and kernels read from git clones at their pins. |
 | `trellising/schema` | The paper bank schema. |
 | `upstream` | The pinned upstream: the EpiStack submodule and its lock. |
 | `vault` | Local personal data, exportable and deletable, kept structurally separate from public data. |
@@ -382,16 +384,19 @@
 | `periphery/virtual-states.js` | the virtual layer's own three states (Phase KG-6b): drafted, gate-passed, submitted. |
 | `sw.js` | the PWA shell's service worker. |
 | `trellising/cli.mjs` | the Trellising command line, the one command set that people and agents both drive. |
+| `trellising/core/commands.mjs` | the Trellising command core: the command table and every command, over an io object, so the same code runs behind the command line and desk on a desktop and inside the phone app. |
 | `trellising/desk/desk.js` | the Trellising desk in the browser: sections, the manuscript editor, @ to link a claim at the cursor, flags beside the passages they concern, the claim views catalogue and exports. |
 | `trellising/desk/serve.mjs` | the Trellising desk's local server. |
 | `trellising/desk/views.js` | the catalogue of claim views for the desk: each entry renders one claim from the same record (ref, id, mark, text, register, url), and the person picks which to use in the claim panel and in the reading view. |
 | `trellising/lib/compile.mjs` | compiles a paper's manuscript through an export profile. |
+| `trellising/lib/hash.mjs` | the one hash Trellising uses, sha256 as lowercase hex, taken from the vendored pure-JS implementation so the command core runs the same in Node and in a phone's web view. |
 | `trellising/lib/kernel-read.mjs` | reads the claim ids a kernel holds at its pin, and the phrasing-bank entry ids beside them, so a paper's references can be resolved without copying any claim text into the paper. |
 | `trellising/lib/ledger.mjs` | the link ledger (links.ndjson) and the flags it raises: a link records the paragraph's prose hash and the claim's version when it is made or confirmed, and a flag shows when either moves. |
 | `trellising/lib/manuscript.mjs` | the manuscript as text: one Pandoc Markdown file per section, split into paragraphs, with the two scaffold tokens told apart from prose. |
 | `trellising/lib/paper.mjs` | the paper bank (paper.yaml) as data: a new paper, adding a kernel at a pin, making a kernel pack, and validating the whole against trellising/schema/paper.schema.json's rules. |
 | `trellising/lib/permissions.mjs` | the paper's permission table: every Trellising function, the three actor classes, and the one decision every command passes through before it touches a file. |
 | `trellising/lib/yaml-subset.mjs` | reads and writes the block-YAML subset that paper.yaml uses, so the CLI needs no dependency (this repository carries no package manager). |
+| `trellising/node/io.mjs` | the desktop io for the Trellising command core: a paper is a folder on disk, a kernel is a git clone read at its pin, and files outside the paper are paths resolved from the working directory. |
 | `vault/vault.js` | the vault. |
 | `vendor/api/client-api.mjs` | the propose/read contract (Prompt 10). |
 | `vendor/api/contest.js` | the type-contest interface. |
@@ -1055,6 +1060,7 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `build/check-the-registry.mjs` | names | `build/found-community.mjs` |
 | `build/check-the-registry.mjs` | names | `vendor/scaffolder/new-kernel.mjs` |
 | `build/check-trellising.mjs` | imports | `trellising/cli.mjs` |
+| `build/check-trellising.mjs` | imports | `trellising/core/commands.mjs` |
 | `build/check-trellising.mjs` | imports | `trellising/desk/serve.mjs` |
 | `build/check-trellising.mjs` | imports | `trellising/lib/compile.mjs` |
 | `build/check-trellising.mjs` | imports | `trellising/lib/kernel-read.mjs` |
@@ -1918,6 +1924,8 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `trellis/status-ledger.md` | names | `trellis/governing-trellis.md` |
 | `trellis/status-ledger.md` | names | `trellis/sorry-ledger.md` |
 | `trellis/status-ledger.md` | names | `trellis/stage-manifest.json` |
+| `trellis/status-ledger.md` | names | `trellising/core/commands.mjs` |
+| `trellis/status-ledger.md` | names | `trellising/node/io.mjs` |
 | `trellis/status-ledger.md` | names | `trellising/schema/paper.schema.json` |
 | `trellis/status-ledger.md` | names | `upstream/lock.json` |
 | `trellis/status-ledger.md` | names | `vault/vault.js` |
@@ -1934,20 +1942,28 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `trellis/status-ledger.md` | names | `vendor/kernel/store/patch-ledger.js` |
 | `trellis/status-ledger.md` | names | `vendor/scaffolder/kernel-config.schema.json` |
 | `trellis/status-ledger.md` | names | `vendor/scaffolder/new-kernel.mjs` |
-| `trellising/cli.mjs` | imports | `trellising/lib/compile.mjs` |
-| `trellising/cli.mjs` | imports | `trellising/lib/kernel-read.mjs` |
-| `trellising/cli.mjs` | imports | `trellising/lib/ledger.mjs` |
-| `trellising/cli.mjs` | imports | `trellising/lib/manuscript.mjs` |
-| `trellising/cli.mjs` | imports | `trellising/lib/paper.mjs` |
-| `trellising/cli.mjs` | imports | `trellising/lib/permissions.mjs` |
-| `trellising/cli.mjs` | imports | `trellising/lib/yaml-subset.mjs` |
+| `trellising/cli.mjs` | imports | `trellising/core/commands.mjs` |
+| `trellising/cli.mjs` | imports | `trellising/node/io.mjs` |
+| `trellising/core/commands.mjs` | imports | `trellising/lib/compile.mjs` |
+| `trellising/core/commands.mjs` | imports | `trellising/lib/hash.mjs` |
+| `trellising/core/commands.mjs` | imports | `trellising/lib/kernel-read.mjs` |
+| `trellising/core/commands.mjs` | imports | `trellising/lib/ledger.mjs` |
+| `trellising/core/commands.mjs` | imports | `trellising/lib/manuscript.mjs` |
+| `trellising/core/commands.mjs` | imports | `trellising/lib/paper.mjs` |
+| `trellising/core/commands.mjs` | imports | `trellising/lib/permissions.mjs` |
+| `trellising/core/commands.mjs` | imports | `trellising/lib/yaml-subset.mjs` |
 | `trellising/desk/serve.mjs` | imports | `trellising/cli.mjs` |
 | `trellising/desk/serve.mjs` | names | `index.html` |
 | `trellising/lib/compile.mjs` | names | `design/contract.json` |
+| `trellising/lib/hash.mjs` | imports | `vendor/kernel/schema/sha256.mjs` |
+| `trellising/lib/kernel-read.mjs` | imports | `trellising/lib/hash.mjs` |
 | `trellising/lib/ledger.mjs` | imports | `trellising/lib/manuscript.mjs` |
+| `trellising/lib/manuscript.mjs` | imports | `trellising/lib/hash.mjs` |
 | `trellising/lib/paper.mjs` | imports | `trellising/lib/permissions.mjs` |
 | `trellising/lib/paper.mjs` | names | `build/check-trellising.mjs` |
 | `trellising/lib/paper.mjs` | names | `trellising/schema/paper.schema.json` |
+| `trellising/lib/permissions.mjs` | imports | `trellising/lib/hash.mjs` |
+| `trellising/node/io.mjs` | imports | `trellising/core/commands.mjs` |
 | `trellising/README.md` | names | `api/design-contract.js` |
 | `trellising/README.md` | names | `app/style.css` |
 | `trellising/README.md` | names | `build/check-trellising.mjs` |
@@ -1956,6 +1972,7 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `trellising/README.md` | names | `trellis/status-ledger.md` |
 | `trellising/README.md` | names | `trellising/cli.mjs` |
 | `trellising/README.md` | names | `trellising/desk/serve.mjs` |
+| `trellising/README.md` | names | `vendor/kernel/schema/sha256.mjs` |
 | `vault/vault.js` | names | `api/account.js` |
 | `vault/vault.js` | names | `api/assistant.js` |
 | `vault/vault.js` | names | `api/outbox.js` |
