@@ -9,6 +9,7 @@
 "use strict";
 import { markSvg, shapeFor } from "/design-contract.js";
 import { VIEWS, viewById } from "/views.js";
+import { installNotes } from "/periphery/ui-notes.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -22,7 +23,7 @@ const S = { paper: null, sections: [], current: null, saved: "", claims: new Map
 
 const shellQuote = (v) => (/^[A-Za-z0-9_.:=,/@+-]+$/.test(String(v)) ? String(v) : `'${String(v).replace(/'/g, "'\\''")}'`);
 function echo(command, args) {
-  const shown = Object.entries(args).filter(([k]) => k !== "clones").map(([k, v]) => (k === "text" ? `--from <section text>` : `--${k} ${shellQuote(v)}`));
+  const shown = Object.entries(args).filter(([k]) => k !== "clones").map(([k, v]) => (k === "text" ? `--from <section text>` : `--${k} ${shellQuote(v && typeof v === "object" ? JSON.stringify(v) : v)}`));
   $("echo").textContent = `trellising ${command.replace(".", " ")} ${shown.join(" ")}`.trim();
 }
 async function run(command, args = {}) {
@@ -167,6 +168,14 @@ async function unlinkMissing(before, missing) {
   await save();
 }
 const schedule = () => { clearTimeout(S.timer); setSave("editing"); S.timer = setTimeout(save, 1200); };
+// closing the window with words not yet saved: send them as the page goes (keepalive outlives the
+// page), and ask the window to wait where the browser allows it, so the last second of typing is kept
+const unsaved = () => S.current && $("editor").value !== S.saved;
+window.addEventListener("beforeunload", (e) => { if (unsaved()) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("pagehide", () => {
+  if (!unsaved()) return;
+  fetch("/run", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ command: "prose.write", args: { section: S.current, text: $("editor").value } }) });
+});
 
 // ---- linking at the cursor ----
 
@@ -296,6 +305,25 @@ function wire() {
   const meta = await (await fetch("/commands")).json();
   $("actor").textContent = `as ${meta.actor}`;
   wire();
+  // right-click (long-press on a phone) anywhere leaves a note at that place, through note.add
+  const notes = installNotes({
+    surface: "trellising-desk",
+    build: meta.build || null,
+    view: () => `${S.mode}:${S.current || "-"}`,
+    save: (record) => run("note.add", { record }),
+    list: async () => { const r = await run("note.list", { surface: "trellising-desk" }); return r.ok ? r.result.notes : []; },
+    onChange: (n) => { $("notes").textContent = `Notes (${n})`; },
+  });
+  const showCount = () => notes.refresh();
+  $("notes").addEventListener("click", async () => {
+    const on = notes.toggle();
+    $("notes").setAttribute("aria-pressed", String(on));
+    await showCount();
+  });
+  $("tab-write").addEventListener("click", () => notes.redraw());
+  $("tab-read").addEventListener("click", () => setTimeout(() => notes.redraw(), 0));
+  $("sections").addEventListener("click", () => setTimeout(() => notes.redraw(), 200));
+  await showCount();
   await loadClaims();
   await loadAll();
   await loadProfiles();
