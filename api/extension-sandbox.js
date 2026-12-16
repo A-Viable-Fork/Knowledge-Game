@@ -15,7 +15,8 @@
 //   posting back, since fetch is inherently async); the sandbox calls it once with the given input and
 //   returns what it returned/resolved or the error it threw/rejected with.
 // Invariant: the candidate's code runs with no capability this module did not hand it: no import, no
-//   DOM, no access to anything outside the one input value passed to extensionMain, no reference back
+//   DOM, no stored data of the page (its databases, caches, storage manager, web storage and the like),
+//   no access to anything outside the one input value passed to extensionMain, no reference back
 //   into the host's own memory (structured-clone through postMessage only), and no network destination
 //   outside its own declared list (the empty list by default). A declared destination is an exact
 //   string; there is no prefix, host-only, or wildcard match anywhere in this file.
@@ -41,6 +42,18 @@ const DENIED_GLOBALS = [
   "Worker", "SharedWorker", "BroadcastChannel", "process", "require", "module",
 ];
 
+// The names that hold or open stored data, on a worker's (or a page's) global object and on its
+// navigator: the page's databases, its HTTP caches, the storage manager (and the origin private file
+// system behind it), web storage, the cookie store, the old file system and database entry points, and
+// the file pickers. A candidate shares the page's origin, so any of them would read what the page stored
+// [ruling: the owner, 2026-12-16]. Each is pinned to undefined, so feature detection reads "absent".
+const DENIED_STORAGE = [
+  "indexedDB", "caches", "localStorage", "sessionStorage", "cookieStore", "openDatabase",
+  "requestFileSystem", "webkitRequestFileSystem", "webkitRequestFileSystemSync",
+  "showOpenFilePicker", "showSaveFilePicker", "showDirectoryPicker",
+];
+const DENIED_NAVIGATOR = ["storage", "storageBuckets"];
+
 // The source of the worker. It is a harness first and the candidate second, and the two never share a
 // scope: the harness captures what it needs (the message port, the module hooks, the code generator),
 // strips the global object, and only then builds the candidate with the Function constructor, whose
@@ -54,7 +67,9 @@ const DENIED_GLOBALS = [
 // module.registerHooks (22.15 and later) a module resolve hook refuses every specifier as a second wall.
 // Governs: claim-20: the worker holds no real network primitive at all; the only path to the network
 //   is a message the host checks against the exact declared list.
-function guardedSource(sourceText, declaredDestinations) {
+// Exported for build/check-sandbox-storage.mjs, which runs this harness in a worker whose global object
+//   it first fills with stand-ins for a browser's storage, since node:worker_threads has none.
+export function guardedSource(sourceText, declaredDestinations) {
   const destinationsLiteral = JSON.stringify(declaredDestinations || []);
   return [
     '"use strict";',
@@ -70,6 +85,8 @@ function guardedSource(sourceText, declaredDestinations) {
     "  }",
     `  var DECLARED_DESTINATIONS = ${destinationsLiteral};`,
     `  var DENIED = ${JSON.stringify(DENIED_GLOBALS)};`,
+    `  var DENIED_STORAGE = ${JSON.stringify(DENIED_STORAGE)};`,
+    `  var DENIED_NAVIGATOR = ${JSON.stringify(DENIED_NAVIGATOR)};`,
     "  var makeFunction = g.Function;",
     "  var ResponseCtor = g.Response;",
     "  var PromiseCtor = g.Promise;",
@@ -115,9 +132,21 @@ function guardedSource(sourceText, declaredDestinations) {
     "  }",
     // strip the global object before any candidate byte exists in this realm
     "  for (var d = 0; d < DENIED.length; d++) { pin(g, DENIED[d], DENIED[d] === \"fetch\" ? routedFetch : (DENIED[d] === \"process\" || DENIED[d] === \"require\" || DENIED[d] === \"module\") ? undefined : deny(DENIED[d])); }",
-    "  var built;",
+    "  for (var st = 0; st < DENIED_STORAGE.length; st++) { pin(g, DENIED_STORAGE[st], undefined); }",
+    "  var nav = g.navigator;",
+    '  if (nav && (typeof nav === "object" || typeof nav === "function")) { for (var sn = 0; sn < DENIED_NAVIGATOR.length; sn++) { try { pin(nav, DENIED_NAVIGATOR[sn], undefined); } catch (e) { void e; } } }',
+    // Node's HTTP client keeps its dispatcher on the global object under a registered symbol once
+    // Response has been read (as above), and its request() reaches any address. Every symbol-keyed
+    // property of the global object but its toStringTag is pinned to undefined, and the dispatcher's
+    // name is pinned even where it is not set yet, so a later set cannot bring it back.
+    '  var syms = Object.getOwnPropertySymbols(g);',
+    "  for (var sy = 0; sy < syms.length; sy++) { if (syms[sy] !== Symbol.toStringTag) { try { pin(g, syms[sy], undefined); } catch (e) { void e; } } }",
+    '  try { pin(g, Symbol.for("undici.globalDispatcher.1"), undefined); } catch (e) { void e; }',
+    // compile the candidate, close code generation, and only then run its top level: top-level code
+    // runs when the compiled function is called, and must not find eval or a function constructor open
+    "  var built, factory;",
     "  try {",
-    '    built = makeFunction(\'"use strict";\\n\' + ' + JSON.stringify(sourceText) + ' + \'\\n;return typeof extensionMain === "function" ? extensionMain : undefined;\')();',
+    '    factory = makeFunction(\'"use strict";\\n\' + ' + JSON.stringify(sourceText) + ' + \'\\n;return typeof extensionMain === "function" ? extensionMain : undefined;\');',
     "  } catch (err) { built = err; }",
     // close code generation from strings; the harness already holds its one generated function
     "  var noCodegen = deny(\"code generation from strings\");",
@@ -132,6 +161,7 @@ function guardedSource(sourceText, declaredDestinations) {
     "    if (typeof orig !== \"function\") return;",
     "    pin(g, name, function (fn) { if (typeof fn !== \"function\") { throw new Error(\"extension-sandbox: \" + name + \" with a string is not available\"); } return orig.apply(g, arguments); });",
     "  });",
+    "  if (factory) { try { built = factory(); } catch (err) { built = err; } }",
     "  listen(function (data) {",
     "    if (data && data.kind === \"fetch-reply\") { answer(data); return; }",
     "    if (!data || data.kind !== \"input\") return;",
