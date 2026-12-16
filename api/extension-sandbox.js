@@ -14,7 +14,10 @@
 //   `extensionMain(input) -> output`, sync or Promise-returning (a Promise result is awaited before
 //   posting back, since fetch is inherently async); the sandbox calls it once with the given input and
 //   returns what it returned/resolved or the error it threw/rejected with.
-// Invariant: the candidate's code runs with no capability this module did not hand it: no import, no
+// Invariant: the worker's global object and its navigator keep only the names in ALLOWED_GLOBALS (and
+//   the named refusals in REFUSED_GLOBALS) before any candidate byte runs; anything else, under any
+//   name, reads as undefined, and a name that cannot be closed stops the run.
+//   The candidate's code runs with no capability this module did not hand it: no import, no
 //   DOM, no stored data of the page (its databases, caches, storage manager, web storage and the like),
 //   no access to anything outside the one input value passed to extensionMain, no reference back
 //   into the host's own memory (structured-clone through postMessage only), and no network destination
@@ -31,28 +34,35 @@ function normalizeOpts(opts) {
   return { timeoutMs: o.timeoutMs || 2000, declaredDestinations: o.declaredDestinations || [] };
 }
 
-// The names a candidate must never reach, whatever the environment: every network primitive, every way
-// to start a second worker (whose fresh global would carry a real fetch), and under Node the module
-// system and the process object. Node's Buffer stays: it carries no capability, and Node's own
-// Response needs it to build the reply a routed fetch returns. Each is removed from the global object and from every prototype on
-// its chain, then pinned on the global as a non-configurable denial, so deleting the denial cannot
-// uncover an inherited original.
-const DENIED_GLOBALS = [
-  "fetch", "XMLHttpRequest", "WebSocket", "EventSource", "WebTransport", "importScripts",
-  "Worker", "SharedWorker", "BroadcastChannel", "process", "require", "module",
+// The allowlist: the only names a candidate finds on the worker's global object [ruling: the owner,
+// 2026-12-16]. The ECMAScript built-ins a pure function is written with (JSON, Math, Date, the typed
+// arrays and the rest of the standard library), text encoding, URL parsing, and timers that take only
+// a function. Everything else the global object or anything on its prototype chain carries (up to
+// Object.prototype, which every object shares) is removed before any candidate byte runs, whatever its
+// name: a browser can add a capability this file has never heard of, and it is closed all the same.
+// self and globalThis name the global object itself, and constructor resolves to Object.
+export const ALLOWED_GLOBALS = [
+  "globalThis", "self", "constructor", "undefined", "NaN", "Infinity",
+  "Object", "Function", "Array", "Boolean", "Number", "BigInt", "String", "Symbol", "Date", "RegExp",
+  "Promise", "Proxy", "Reflect", "JSON", "Math", "Intl", "Iterator",
+  "Error", "AggregateError", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError",
+  "Map", "Set", "WeakMap", "WeakSet",
+  "ArrayBuffer", "DataView", "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array",
+  "Int32Array", "Uint32Array", "Float16Array", "Float32Array", "Float64Array", "BigInt64Array", "BigUint64Array",
+  "parseInt", "parseFloat", "isNaN", "isFinite", "encodeURI", "encodeURIComponent", "decodeURI", "decodeURIComponent",
+  "escape", "unescape", "eval",
+  "TextEncoder", "TextDecoder", "URL", "URLSearchParams",
+  "setTimeout", "clearTimeout", "setInterval", "clearInterval", "queueMicrotask",
 ];
 
-// The names that hold or open stored data, on a worker's (or a page's) global object and on its
-// navigator: the page's databases, its HTTP caches, the storage manager (and the origin private file
-// system behind it), web storage, the cookie store, the old file system and database entry points, and
-// the file pickers. A candidate shares the page's origin, so any of them would read what the page stored
-// [ruling: the owner, 2026-12-16]. Each is pinned to undefined, so feature detection reads "absent".
-const DENIED_STORAGE = [
-  "indexedDB", "caches", "localStorage", "sessionStorage", "cookieStore", "openDatabase",
-  "requestFileSystem", "webkitRequestFileSystem", "webkitRequestFileSystemSync",
-  "showOpenFilePicker", "showSaveFilePicker", "showDirectoryPicker",
+// Names that read as a function throwing a named refusal, so a candidate that calls one learns why it
+// failed instead of meeting "is not a function": every network primitive and every way to start a
+// second worker. fetch is the exception: it is the routed fetch, which reaches only the declared
+// destinations, by message, and refuses everything when none are declared.
+export const REFUSED_GLOBALS = [
+  "fetch", "XMLHttpRequest", "WebSocket", "EventSource", "WebTransport", "importScripts",
+  "Worker", "SharedWorker", "BroadcastChannel",
 ];
-const DENIED_NAVIGATOR = ["storage", "storageBuckets"];
 
 // The source of the worker. It is a harness first and the candidate second, and the two never share a
 // scope: the harness captures what it needs (the message port, the module hooks, the code generator),
@@ -67,8 +77,8 @@ const DENIED_NAVIGATOR = ["storage", "storageBuckets"];
 // module.registerHooks (22.15 and later) a module resolve hook refuses every specifier as a second wall.
 // Governs: claim-20: the worker holds no real network primitive at all; the only path to the network
 //   is a message the host checks against the exact declared list.
-// Exported for build/check-sandbox-storage.mjs, which runs this harness in a worker whose global object
-//   it first fills with stand-ins for a browser's storage, since node:worker_threads has none.
+// Exported for build/check-sandbox-storage.mjs and build/check-sandbox-allowlist.mjs, which run this harness in a worker whose global object
+//   they first fill with stand-ins for what a browser worker carries and node:worker_threads lacks.
 export function guardedSource(sourceText, declaredDestinations) {
   const destinationsLiteral = JSON.stringify(declaredDestinations || []);
   return [
@@ -84,11 +94,16 @@ export function guardedSource(sourceText, declaredDestinations) {
     '    if (typeof nodeModule.registerHooks === "function") { nodeModule.registerHooks({ resolve: function () { throw new Error("extension-sandbox: import is not available"); } }); }',
     "  }",
     `  var DECLARED_DESTINATIONS = ${destinationsLiteral};`,
-    `  var DENIED = ${JSON.stringify(DENIED_GLOBALS)};`,
-    `  var DENIED_STORAGE = ${JSON.stringify(DENIED_STORAGE)};`,
-    `  var DENIED_NAVIGATOR = ${JSON.stringify(DENIED_NAVIGATOR)};`,
+    `  var ALLOWED = ${JSON.stringify(ALLOWED_GLOBALS)};`,
+    `  var REFUSED = ${JSON.stringify(REFUSED_GLOBALS)};`,
     "  var makeFunction = g.Function;",
-    "  var ResponseCtor = g.Response;",
+    // Under Node, reading Response loads Node's HTTP client, which then compiles its parser with the
+    // global WebAssembly on a later turn; the allowlist removes WebAssembly, so the harness never reads
+    // Response there and answers a routed fetch with a plain reply object (status, ok, statusText,
+    // headers, text, json, arrayBuffer) built from the host's message. A browser worker keeps its own
+    // Response, captured here before the global object is stripped.
+    "  var ResponseCtor = isNode ? null : g.Response;",
+    "  var Decoder = g.TextDecoder;",
     "  var PromiseCtor = g.Promise;",
     '  var post = port ? function (m) { port.postMessage(m); } : (function (pm) { return function (m) { pm.call(g, m); }; })(g.postMessage);',
     "  var listen = port ? function (h) { port.on(\"message\", h); } : (function (add) { return function (h) { add.call(g, \"message\", function (e) { h(e.data); }); }; })(g.addEventListener);",
@@ -122,30 +137,73 @@ export function guardedSource(sourceText, declaredDestinations) {
     "      try { post(req); } catch (e) { delete pending[req.id]; reject(e); }",
     "    });",
     "  }",
+    "  function plainReply(m, noBody) {",
+    "    var body = noBody || !m.body ? new ArrayBuffer(0) : m.body;",
+    "    var list = (m.headers || []).map(function (h) { return [String(h[0]).toLowerCase(), String(h[1])]; });",
+    "    function find(k) { k = String(k).toLowerCase(); for (var i = 0; i < list.length; i++) { if (list[i][0] === k) return list[i][1]; } return null; }",
+    "    var used = false;",
+    '    function take() { if (used) return PromiseCtor.reject(new TypeError("extension-sandbox: body already read")); used = true; return PromiseCtor.resolve(body.slice(0)); }',
+    "    var headers = { get: find, has: function (k) { return find(k) !== null; }, forEach: function (fn) { list.forEach(function (h) { fn(h[1], h[0]); }); } };",
+    "    return {",
+    "      status: m.status, statusText: m.statusText, ok: m.status >= 200 && m.status < 300, headers: headers,",
+    "      get bodyUsed() { return used; },",
+    "      arrayBuffer: function () { return take(); },",
+    "      text: function () { return take().then(function (b) { return new Decoder().decode(b); }); },",
+    "      json: function () { return take().then(function (b) { return JSON.parse(new Decoder().decode(b)); }); },",
+    "    };",
+    "  }",
     "  function answer(m) {",
     "    var p = pending[m.id];",
     "    if (!p) return;",
     "    delete pending[m.id];",
     "    if (!m.ok) { p.reject(new Error(m.error)); return; }",
     "    var noBody = m.status === 101 || m.status === 204 || m.status === 205 || m.status === 304;",
-    "    p.resolve(new ResponseCtor(noBody ? null : m.body, { status: m.status, statusText: m.statusText, headers: m.headers }));",
+    "    p.resolve(ResponseCtor ? new ResponseCtor(noBody ? null : m.body, { status: m.status, statusText: m.statusText, headers: m.headers }) : plainReply(m, noBody));",
     "  }",
-    // strip the global object before any candidate byte exists in this realm
-    "  for (var d = 0; d < DENIED.length; d++) { pin(g, DENIED[d], DENIED[d] === \"fetch\" ? routedFetch : (DENIED[d] === \"process\" || DENIED[d] === \"require\" || DENIED[d] === \"module\") ? undefined : deny(DENIED[d])); }",
-    "  for (var st = 0; st < DENIED_STORAGE.length; st++) { pin(g, DENIED_STORAGE[st], undefined); }",
+    // strip the global object before any candidate byte exists in this realm. The navigator goes first,
+    // property by property, own and inherited, in case some path still hands it out; then every name on
+    // the global object and its prototype chain outside the allowlist; then the named refusals.
+    "  var objProto = Object.prototype;",
+    "  function chainNames(obj) {",
+    "    var out = [];",
+    "    for (var o = obj; o && o !== objProto; o = Object.getPrototypeOf(o)) {",
+    "      var own = Object.getOwnPropertyNames(o);",
+    "      for (var k = 0; k < own.length; k++) { if (out.indexOf(own[k]) === -1) out.push(own[k]); }",
+    "    }",
+    "    return out;",
+    "  }",
     "  var nav = g.navigator;",
-    '  if (nav && (typeof nav === "object" || typeof nav === "function")) { for (var sn = 0; sn < DENIED_NAVIGATOR.length; sn++) { try { pin(nav, DENIED_NAVIGATOR[sn], undefined); } catch (e) { void e; } } }',
+    '  if (nav && (typeof nav === "object" || typeof nav === "function")) {',
+    "    var navNames = chainNames(nav);",
+    "    for (var nn = 0; nn < navNames.length; nn++) { if (navNames[nn] !== \"constructor\") { try { pin(nav, navNames[nn], undefined); } catch (e) { void e; } } }",
+    "  }",
+    "  var names = chainNames(g);",
+    "  for (var ni = 0; ni < names.length; ni++) {",
+    "    if (ALLOWED.indexOf(names[ni]) === -1 && REFUSED.indexOf(names[ni]) === -1) { try { pin(g, names[ni], undefined); } catch (e) { void e; } }",
+    "  }",
+    "  for (var d = 0; d < REFUSED.length; d++) { pin(g, REFUSED[d], REFUSED[d] === \"fetch\" ? routedFetch : deny(REFUSED[d])); }",
     // Node's HTTP client keeps its dispatcher on the global object under a registered symbol once
     // Response has been read (as above), and its request() reaches any address. Every symbol-keyed
-    // property of the global object but its toStringTag is pinned to undefined, and the dispatcher's
-    // name is pinned even where it is not set yet, so a later set cannot bring it back.
-    '  var syms = Object.getOwnPropertySymbols(g);',
-    "  for (var sy = 0; sy < syms.length; sy++) { if (syms[sy] !== Symbol.toStringTag) { try { pin(g, syms[sy], undefined); } catch (e) { void e; } } }",
+    // property of the global object and its prototypes but the toStringTag is pinned to undefined, and
+    // the dispatcher's name is pinned even where it is not set yet, so a later set cannot bring it back.
+    "  for (var so = g; so && so !== objProto; so = Object.getPrototypeOf(so)) {",
+    "    var syms = Object.getOwnPropertySymbols(so);",
+    "    for (var sy = 0; sy < syms.length; sy++) { if (syms[sy] !== Symbol.toStringTag) { try { pin(g, syms[sy], undefined); } catch (e) { void e; } } }",
+    "  }",
     '  try { pin(g, Symbol.for("undici.globalDispatcher.1"), undefined); } catch (e) { void e; }',
+    // fail closed: a name outside the allowlist that still reads as something stops the run
+    "  var stillOpen = [];",
+    "  var after = chainNames(g);",
+    "  for (var ai = 0; ai < after.length; ai++) {",
+    "    if (ALLOWED.indexOf(after[ai]) !== -1 || REFUSED.indexOf(after[ai]) !== -1) continue;",
+    "    var val; try { val = g[after[ai]]; } catch (e) { continue; }",
+    "    if (val !== undefined) stillOpen.push(after[ai]);",
+    "  }",
     // compile the candidate, close code generation, and only then run its top level: top-level code
     // runs when the compiled function is called, and must not find eval or a function constructor open
     "  var built, factory;",
-    "  try {",
+    '  if (stillOpen.length) { built = new Error("extension-sandbox: could not close " + stillOpen.join(", ")); }',
+    "  else try {",
     '    factory = makeFunction(\'"use strict";\\n\' + ' + JSON.stringify(sourceText) + ' + \'\\n;return typeof extensionMain === "function" ? extensionMain : undefined;\');',
     "  } catch (err) { built = err; }",
     // close code generation from strings; the harness already holds its one generated function

@@ -784,6 +784,7 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `api/extension-sandbox.js` | names | `api/extension.js` |
 | `api/extension-sandbox.js` | names | `build/check-assistant.mjs` |
 | `api/extension-sandbox.js` | names | `build/check-extension-seam.mjs` |
+| `api/extension-sandbox.js` | names | `build/check-sandbox-allowlist.mjs` |
 | `api/extension-sandbox.js` | names | `build/check-sandbox-storage.mjs` |
 | `api/extension.js` | imports | `api/extension-sandbox.js` |
 | `api/extension.js` | imports | `vendor/kernel/schema/sha256.mjs` |
@@ -1080,7 +1081,6 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `build/check-trellising.mjs` | names | `trellising/cli.mjs` |
 | `build/check-trellising.mjs` | names | `trellising/lib/paper.mjs` |
 | `build/check-trellising.mjs` | names | `trellising/schema/paper.schema.json` |
-| `build/check-vault.mjs` | names | `api/extension-sandbox.js` |
 | `build/check-vault.mjs` | names | `vault/vault.js` |
 | `build/check-virtual-isolation.mjs` | names | `api/virtual.js` |
 | `build/compute-release-hash.mjs` | names | `build/check-release.mjs` |
