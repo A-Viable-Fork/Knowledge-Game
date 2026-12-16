@@ -230,6 +230,7 @@
 | `build/check-registry.mjs` | verifies the semantic guarantees Phase KG-12 makes about the-registry, distinct from build/check-the-registry.mjs's generated, purely structural "does the kernel build and does the gate accept" oracle. |
 | `build/check-release.mjs` | verifies claim 14 (a release's declared artifact hash matches the built artifact). |
 | `build/check-rooms.mjs` | verifies the three rooms (Phase KG-13). |
+| `build/check-sandbox-boundary.mjs` | verifies that the extension sandbox (api/extension-sandbox.js) is a boundary and not only a convention: candidate code cannot call a saved real fetch, cannot reach require or process (directly, through the Function constructor, or through a function's constructor), cannot load a module with import() (directly or by building the call from a string), and cannot reach an undeclared address, while a declared address still answers. |
 | `build/check-seams.mjs` | verifies the three hot-swap seams (claims 16, 17, 18): each interface exists, and nothing outside it reads the reserved field or surface it carries. |
 | `build/check-skin-presets.mjs` | verifies the density and motion presets that sit on top of any skin. |
 | `build/check-skin-variants.mjs` | verifies that every skin follows the system's contrast settings. |
@@ -1030,6 +1031,7 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `build/check-rooms.mjs` | names | `api/room-walks.js` |
 | `build/check-rooms.mjs` | names | `build/emit-rooms.mjs` |
 | `build/check-rooms.mjs` | names | `manifests/network.json` |
+| `build/check-sandbox-boundary.mjs` | names | `api/extension-sandbox.js` |
 | `build/check-seams.mjs` | names | `build/found-community.mjs` |
 | `build/check-seams.mjs` | names | `vendor/api/credential.js` |
 | `build/check-seams.mjs` | names | `vendor/kernel/store/patch-ledger.js` |

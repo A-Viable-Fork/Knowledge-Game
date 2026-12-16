@@ -68,6 +68,8 @@ jobs:
         run: node build/check-discussion.mjs
       - name: check-extension-seam
         run: node build/check-extension-seam.mjs
+      - name: check-sandbox-boundary
+        run: node build/check-sandbox-boundary.mjs
       - name: check-skins
         run: node build/check-skins.mjs
       - name: check-design-contract
