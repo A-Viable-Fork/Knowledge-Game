@@ -1077,6 +1077,7 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `build/check-trellising.mjs` | names | `trellising/cli.mjs` |
 | `build/check-trellising.mjs` | names | `trellising/lib/paper.mjs` |
 | `build/check-trellising.mjs` | names | `trellising/schema/paper.schema.json` |
+| `build/check-vault.mjs` | names | `api/extension-sandbox.js` |
 | `build/check-vault.mjs` | names | `vault/vault.js` |
 | `build/check-virtual-isolation.mjs` | names | `api/virtual.js` |
 | `build/compute-release-hash.mjs` | names | `build/check-release.mjs` |
