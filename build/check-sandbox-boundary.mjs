@@ -1,7 +1,8 @@
 // Role: verifies that the extension sandbox (api/extension-sandbox.js) is a boundary and not only a
 //   convention: candidate code cannot call a saved real fetch, cannot reach require or process (directly,
 //   through the Function constructor, or through a function's constructor), cannot load a module with
-//   import() (directly or by building the call from a string), and cannot reach an undeclared address,
+//   import() (directly or by building the call from a string, inside extensionMain or at the candidate's
+//   top level while it is built), and cannot reach an undeclared address,
 //   or reach the network through a hidden handle on the global object (Node's HTTP client keeps one
 //   under a registered symbol), while a declared address still answers. Reaching an address is counted by a real local server, never
 //   by what the candidate reports.
@@ -79,6 +80,11 @@ console.log("\n[4] import() loads no module, written out or built from a string"
   ok(!(direct.ok && direct.result === "function"), `a written-out import() is refused (got ${JSON.stringify(direct).slice(0, 120)})`);
   const built = await run('function extensionMain() { var k = "im" + "port"; return (0, eval)(k + "(\\"node:child_process\\")").then(function (m) { return typeof m.execSync; }); }', {});
   ok(!(built.ok && built.result === "function"), `an import() built from a string is refused (got ${JSON.stringify(built).slice(0, 120)})`);
+  // Code at a candidate's top level runs while the candidate is being built. If code generation were
+  // closed only after that, top-level code could still build import() from a string; on a Node without
+  // module.registerHooks (Node 20, which CI runs) that loads child_process.
+  const atLoad = await run('var got = "none"; try { (0, eval)("im" + "port(\\"node:child_process\\")").then(function (m) { got = typeof m.execSync; }, function (e) { got = "refused"; }); } catch (e) { got = "threw"; } try { Function("return im" + "port(\\"node:child_process\\")")().then(function (m) { got = typeof m.execSync; }, function (e) { if (got === "none") got = "refused"; }); } catch (e) { if (got === "none") got = "threw"; } function extensionMain() { return new Promise(function (r) { setTimeout(function () { r(got); }, 300); }); }', {});
+  ok(atLoad.ok && atLoad.result !== "function" && atLoad.result !== "none", `an import() built from a string at the candidate's top level is refused (got ${JSON.stringify(atLoad).slice(0, 120)})`);
   const timer = await run('function extensionMain() { return new Promise(function (res) { try { setTimeout("x", 0); res("ran"); } catch (e) { res("threw"); } }); }', {});
   ok(timer.ok && timer.result === "threw", `a timer given a string is refused (got ${JSON.stringify(timer).slice(0, 120)})`);
 }
