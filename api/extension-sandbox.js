@@ -135,6 +135,13 @@ export function guardedSource(sourceText, declaredDestinations) {
     "  for (var st = 0; st < DENIED_STORAGE.length; st++) { pin(g, DENIED_STORAGE[st], undefined); }",
     "  var nav = g.navigator;",
     '  if (nav && (typeof nav === "object" || typeof nav === "function")) { for (var sn = 0; sn < DENIED_NAVIGATOR.length; sn++) { try { pin(nav, DENIED_NAVIGATOR[sn], undefined); } catch (e) { void e; } } }',
+    // Node's HTTP client keeps its dispatcher on the global object under a registered symbol once
+    // Response has been read (as above), and its request() reaches any address. Every symbol-keyed
+    // property of the global object but its toStringTag is pinned to undefined, and the dispatcher's
+    // name is pinned even where it is not set yet, so a later set cannot bring it back.
+    '  var syms = Object.getOwnPropertySymbols(g);',
+    "  for (var sy = 0; sy < syms.length; sy++) { if (syms[sy] !== Symbol.toStringTag) { try { pin(g, syms[sy], undefined); } catch (e) { void e; } } }",
+    '  try { pin(g, Symbol.for("undici.globalDispatcher.1"), undefined); } catch (e) { void e; }',
     "  var built;",
     "  try {",
     '    built = makeFunction(\'"use strict";\\n\' + ' + JSON.stringify(sourceText) + ' + \'\\n;return typeof extensionMain === "function" ? extensionMain : undefined;\')();',
