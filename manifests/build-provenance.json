@@ -1,13 +1,13 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "e233ed5f66a01f8fb57ee13806ce06308a5b50a4",
+  "source_commit": "56d008897b9a4b085239db308f7bbd9d6b57f346",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "bcc775300024cf2c6757d42fb6adfe7650587ed2dcf1cddab84b63ed9812c284",
+  "artifact_hash": "26e4df9e7a8c596a29219d5e857145ac4a60c2c16a51fa02f2f8927ee87d3832",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
@@ -92,7 +92,7 @@
     "api/contribute.js": "9bff0c74fdc73171bf7f3e97cfc6e4f4742417ec9f971a8c76598068b94c896c",
     "api/design-contract.js": "83ffe934dc656e0eb74c2cc3e7c374969f7c494e1ac8fa09f34acc41414817b0",
     "api/epistemic-cost.js": "576c585b0f95107b5352a2531484d5e52bfe494aabc52ddb627e3ad20d3a9b19",
-    "api/extension-sandbox.js": "dcfa8619e1d752bc1e11a736d92e299996170dc42187f361344cf6f16df4c6cd",
+    "api/extension-sandbox.js": "daf845378301c011f4e3925bcccad1f593a5b86cd759f97ea2629e541ceb1ae3",
     "api/extension.js": "208d8846c09d4fc046c3def1dd56910f9abb7b1537ce6e2e410d317e0eb03153",
     "api/feed.js": "13f94bc379d863157f25a31193af15801e77288e4fcefd57363cca3404588a0e",
     "api/filter.js": "b70d2031c25e701e76b104b08800f688065d948d444b9ce68753e80c7328dc50",

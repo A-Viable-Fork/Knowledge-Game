@@ -50,8 +50,8 @@ const DENIED_GLOBALS = [
 // destination list, posts {kind:"fetch"} to the host, and the host checks the list again and does the
 // real call (runInSandbox below). Code generation from strings is then closed to the candidate (eval,
 // every function constructor, string timers), because a string could carry a dynamic import(); the
-// keyword itself is refused before the worker starts (IMPORT_TOKEN), and under Node a module resolve
-// hook refuses every specifier as a second wall.
+// keyword itself is refused before the worker starts (IMPORT_TOKEN), and under a Node that has
+// module.registerHooks (22.15 and later) a module resolve hook refuses every specifier as a second wall.
 // Governs: claim-20: the worker holds no real network primitive at all; the only path to the network
 //   is a message the host checks against the exact declared list.
 function guardedSource(sourceText, declaredDestinations) {
@@ -64,8 +64,9 @@ function guardedSource(sourceText, declaredDestinations) {
     '  var port = isNode ? require("worker_threads").parentPort : null;',
     "  if (isNode) {",
     '    var nodeModule = require("node:module");',
-    '    if (typeof nodeModule.registerHooks !== "function") { throw new Error("extension-sandbox: this Node has no module.registerHooks, so import() cannot be closed"); }',
-    '    nodeModule.registerHooks({ resolve: function () { throw new Error("extension-sandbox: import is not available"); } });',
+    // a second wall where this Node has it (22.15 and later); the first is the import-token refusal plus
+    // the closed code generation below, which hold on every Node and in a browser
+    '    if (typeof nodeModule.registerHooks === "function") { nodeModule.registerHooks({ resolve: function () { throw new Error("extension-sandbox: import is not available"); } }); }',
     "  }",
     `  var DECLARED_DESTINATIONS = ${destinationsLiteral};`,
     `  var DENIED = ${JSON.stringify(DENIED_GLOBALS)};`,
