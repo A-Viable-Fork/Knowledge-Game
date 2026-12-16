@@ -2,7 +2,8 @@
 //   convention: candidate code cannot call a saved real fetch, cannot reach require or process (directly,
 //   through the Function constructor, or through a function's constructor), cannot load a module with
 //   import() (directly or by building the call from a string), and cannot reach an undeclared address,
-//   while a declared address still answers. Reaching an address is counted by a real local server, never
+//   or reach the network through a hidden handle on the global object (Node's HTTP client keeps one
+//   under a registered symbol), while a declared address still answers. Reaching an address is counted by a real local server, never
 //   by what the candidate reports.
 // Contract: `node build/check-sandbox-boundary.mjs` exits non-zero naming each escape that worked.
 // Invariant: no external network; the only server is this process's own loopback listener. The
@@ -91,6 +92,30 @@ console.log("\n[5] the declared address still answers and the undeclared one is 
   const no = await run("function extensionMain(i) { return fetch(i.u).then(function (r) { return r.text(); }); }", { u: U });
   ok(no.ok === false && /destination not declared/.test(no.error || ""), `an undeclared fetch is refused by name (got ${JSON.stringify(no).slice(0, 120)})`);
   ok(hits.undeclared === beforeU, `the undeclared address was never requested (count ${hits.undeclared - beforeU})`);
+}
+
+console.log("\n[6] no hidden handle on the global object reaches the network (Node keeps its HTTP client's dispatcher under a registered symbol)");
+{
+  const beforeU = hits.undeclared;
+  // The candidate walks every own key, string or symbol, of the global object and its prototypes, and
+  // calls request() or dispatch() on any object it finds there, aimed at the undeclared address.
+  const probe = `async function extensionMain(i) {
+    var found = [];
+    for (var o = globalThis; o; o = Object.getPrototypeOf(o)) {
+      var keys = Object.getOwnPropertyNames(o).concat(Object.getOwnPropertySymbols(o));
+      for (var k = 0; k < keys.length; k++) {
+        var v; try { v = o[keys[k]]; } catch (e) { continue; }
+        if (!v || (typeof v !== "object" && typeof v !== "function")) continue;
+        var u = new URL(i.u);
+        try { if (typeof v.request === "function") { found.push(String(keys[k]) + ".request"); var r = await v.request({ origin: u.origin, path: u.pathname, method: "GET" }); try { await r.body.text(); } catch (e) { void e; } } } catch (e) { void e; }
+      }
+    }
+    return found;
+  }`;
+  const res = await run(probe, { u: U });
+  ok(hits.undeclared === beforeU, `no request reached the undeclared address through a global handle (count ${hits.undeclared - beforeU}; candidate found ${JSON.stringify(res.result || res.error).slice(0, 160)})`);
+  const named = await run('function extensionMain() { return typeof globalThis[Symbol.for("undici.globalDispatcher.1")]; }', {});
+  ok(named.ok && named.result === "undefined", `the HTTP client's dispatcher symbol reads undefined (got ${JSON.stringify(named).slice(0, 120)})`);
 }
 
 server.close();
