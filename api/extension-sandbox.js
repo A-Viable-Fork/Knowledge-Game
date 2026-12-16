@@ -54,7 +54,9 @@ const DENIED_GLOBALS = [
 // module.registerHooks (22.15 and later) a module resolve hook refuses every specifier as a second wall.
 // Governs: claim-20: the worker holds no real network primitive at all; the only path to the network
 //   is a message the host checks against the exact declared list.
-function guardedSource(sourceText, declaredDestinations) {
+// Exported for build/check-sandbox-storage.mjs, which runs this harness in a worker whose global object
+//   it first fills with stand-ins for a browser's storage, since node:worker_threads has none.
+export function guardedSource(sourceText, declaredDestinations) {
   const destinationsLiteral = JSON.stringify(declaredDestinations || []);
   return [
     '"use strict";',
