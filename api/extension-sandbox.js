@@ -135,9 +135,18 @@ export function guardedSource(sourceText, declaredDestinations) {
     "  for (var st = 0; st < DENIED_STORAGE.length; st++) { pin(g, DENIED_STORAGE[st], undefined); }",
     "  var nav = g.navigator;",
     '  if (nav && (typeof nav === "object" || typeof nav === "function")) { for (var sn = 0; sn < DENIED_NAVIGATOR.length; sn++) { try { pin(nav, DENIED_NAVIGATOR[sn], undefined); } catch (e) { void e; } } }',
-    "  var built;",
+    // Node's HTTP client keeps its dispatcher on the global object under a registered symbol once
+    // Response has been read (as above), and its request() reaches any address. Every symbol-keyed
+    // property of the global object but its toStringTag is pinned to undefined, and the dispatcher's
+    // name is pinned even where it is not set yet, so a later set cannot bring it back.
+    '  var syms = Object.getOwnPropertySymbols(g);',
+    "  for (var sy = 0; sy < syms.length; sy++) { if (syms[sy] !== Symbol.toStringTag) { try { pin(g, syms[sy], undefined); } catch (e) { void e; } } }",
+    '  try { pin(g, Symbol.for("undici.globalDispatcher.1"), undefined); } catch (e) { void e; }',
+    // compile the candidate, close code generation, and only then run its top level: top-level code
+    // runs when the compiled function is called, and must not find eval or a function constructor open
+    "  var built, factory;",
     "  try {",
-    '    built = makeFunction(\'"use strict";\\n\' + ' + JSON.stringify(sourceText) + ' + \'\\n;return typeof extensionMain === "function" ? extensionMain : undefined;\')();',
+    '    factory = makeFunction(\'"use strict";\\n\' + ' + JSON.stringify(sourceText) + ' + \'\\n;return typeof extensionMain === "function" ? extensionMain : undefined;\');',
     "  } catch (err) { built = err; }",
     // close code generation from strings; the harness already holds its one generated function
     "  var noCodegen = deny(\"code generation from strings\");",
@@ -152,6 +161,7 @@ export function guardedSource(sourceText, declaredDestinations) {
     "    if (typeof orig !== \"function\") return;",
     "    pin(g, name, function (fn) { if (typeof fn !== \"function\") { throw new Error(\"extension-sandbox: \" + name + \" with a string is not available\"); } return orig.apply(g, arguments); });",
     "  });",
+    "  if (factory) { try { built = factory(); } catch (err) { built = err; } }",
     "  listen(function (data) {",
     "    if (data && data.kind === \"fetch-reply\") { answer(data); return; }",
     "    if (!data || data.kind !== \"input\") return;",
