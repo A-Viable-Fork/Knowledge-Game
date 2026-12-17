@@ -230,6 +230,7 @@
 | `build/check-registry.mjs` | verifies the semantic guarantees Phase KG-12 makes about the-registry, distinct from build/check-the-registry.mjs's generated, purely structural "does the kernel build and does the gate accept" oracle. |
 | `build/check-release.mjs` | verifies claim 14 (a release's declared artifact hash matches the built artifact). |
 | `build/check-rooms.mjs` | verifies the three rooms (Phase KG-13). |
+| `build/check-sandbox-allowlist.mjs` | verifies that the extension sandbox (api/extension-sandbox.js) runs a candidate against an allowlist: before any candidate byte runs, the worker's global object and its navigator keep only what a pure function needs, and every other own or inherited property reads as absent or throws a named refusal. |
 | `build/check-sandbox-boundary.mjs` | verifies that the extension sandbox (api/extension-sandbox.js) is a boundary and not only a convention: candidate code cannot call a saved real fetch, cannot reach require or process (directly, through the Function constructor, or through a function's constructor), cannot load a module with import() (directly or by building the call from a string, inside extensionMain or at the candidate's top level while it is built), and cannot reach an undeclared address, or reach the network through a hidden handle on the global object (Node's HTTP client keeps one under a registered symbol), while a declared address still answers. |
 | `build/check-sandbox-storage.mjs` | verifies that candidate code in the extension sandbox (api/extension-sandbox.js) cannot reach the page's stored data: indexedDB, caches, the storage manager (navigator.storage), localStorage, sessionStorage, the cookie store, the old file system and database entry points, and the file pickers. |
 | `build/check-seams.mjs` | verifies the three hot-swap seams (claims 16, 17, 18): each interface exists, and nothing outside it reads the reserved field or surface it carries. |
@@ -783,6 +784,7 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `api/extension-sandbox.js` | names | `api/extension.js` |
 | `api/extension-sandbox.js` | names | `build/check-assistant.mjs` |
 | `api/extension-sandbox.js` | names | `build/check-extension-seam.mjs` |
+| `api/extension-sandbox.js` | names | `build/check-sandbox-allowlist.mjs` |
 | `api/extension-sandbox.js` | names | `build/check-sandbox-storage.mjs` |
 | `api/extension.js` | imports | `api/extension-sandbox.js` |
 | `api/extension.js` | imports | `vendor/kernel/schema/sha256.mjs` |
@@ -1033,6 +1035,8 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `build/check-rooms.mjs` | names | `api/room-walks.js` |
 | `build/check-rooms.mjs` | names | `build/emit-rooms.mjs` |
 | `build/check-rooms.mjs` | names | `manifests/network.json` |
+| `build/check-sandbox-allowlist.mjs` | names | `api/extension-sandbox.js` |
+| `build/check-sandbox-allowlist.mjs` | names | `build/check-sandbox-boundary.mjs` |
 | `build/check-sandbox-boundary.mjs` | names | `api/extension-sandbox.js` |
 | `build/check-sandbox-storage.mjs` | names | `api/extension-sandbox.js` |
 | `build/check-seams.mjs` | names | `build/found-community.mjs` |
@@ -1077,7 +1081,6 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `build/check-trellising.mjs` | names | `trellising/cli.mjs` |
 | `build/check-trellising.mjs` | names | `trellising/lib/paper.mjs` |
 | `build/check-trellising.mjs` | names | `trellising/schema/paper.schema.json` |
-| `build/check-vault.mjs` | names | `api/extension-sandbox.js` |
 | `build/check-vault.mjs` | names | `vault/vault.js` |
 | `build/check-virtual-isolation.mjs` | names | `api/virtual.js` |
 | `build/compute-release-hash.mjs` | names | `build/check-release.mjs` |
