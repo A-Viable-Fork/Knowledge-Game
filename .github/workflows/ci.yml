@@ -74,6 +74,8 @@ jobs:
         run: node build/check-sandbox-storage.mjs
       - name: check-sandbox-allowlist
         run: node build/check-sandbox-allowlist.mjs
+      - name: check-sandbox-escapes
+        run: node build/check-sandbox-escapes.mjs
       - name: check-skins
         run: node build/check-skins.mjs
       - name: check-design-contract
