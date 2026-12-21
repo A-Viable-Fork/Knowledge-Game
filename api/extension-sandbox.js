@@ -105,8 +105,14 @@ export function guardedSource(sourceText, declaredDestinations) {
     "  var ResponseCtor = isNode ? null : g.Response;",
     "  var Decoder = g.TextDecoder;",
     "  var PromiseCtor = g.Promise;",
-    '  var post = port ? function (m) { port.postMessage(m); } : (function (pm) { return function (m) { pm.call(g, m); }; })(g.postMessage);',
-    "  var listen = port ? function (h) { port.on(\"message\", h); } : (function (add) { return function (h) { add.call(g, \"message\", function (e) { h(e.data); }); }; })(g.addEventListener);",
+    // The harness's own calls never go through Function.prototype.apply or .call, or through an array
+    // method, after candidate code exists: a candidate may replace any of them (ef19v, escapes 1, 2 and 4).
+    // Reflect.apply and String are captured here, before any candidate byte, and used directly.
+    "  var rApply = Reflect.apply;",
+    "  var Str = String;",
+    "  function listed(list, x) { for (var li = 0; li < list.length; li++) { if (list[li] === x) return true; } return false; }",
+    '  var post = port ? (function (pp) { return function (m) { rApply(pp, port, [m]); }; })(port.postMessage) : (function (pm) { return function (m) { rApply(pm, g, [m]); }; })(g.postMessage);',
+    "  var listen = port ? function (h) { port.on(\"message\", h); } : (function (add) { return function (h) { rApply(add, g, [\"message\", function (e) { h(e.data); }]); }; })(g.addEventListener);",
     "  var pending = {};",
     "  var nextId = 1;",
     "  function deny(name) { return function () { throw new Error(\"extension-sandbox: \" + name + \" is not available\"); }; }",
@@ -127,9 +133,9 @@ export function guardedSource(sourceText, declaredDestinations) {
     "    return h;",
     "  }",
     "  function routedFetch(url, init) {",
-    "    var u = String(url);",
+    "    var u = Str(url);",
     '    if (DECLARED_DESTINATIONS.length === 0) { throw new Error("extension-sandbox: fetch is not available"); }',
-    '    if (DECLARED_DESTINATIONS.indexOf(u) === -1) { throw new Error("extension-sandbox: destination not declared: " + u); }',
+    '    if (!listed(DECLARED_DESTINATIONS, u)) { throw new Error("extension-sandbox: destination not declared: " + u); }',
     "    var i = init || {};",
     "    var req = { kind: \"fetch\", id: nextId++, url: u, init: { method: i.method, headers: plainHeaders(i.headers), body: i.body, redirect: i.redirect } };",
     "    return new PromiseCtor(function (resolve, reject) {",
@@ -196,8 +202,12 @@ export function guardedSource(sourceText, declaredDestinations) {
     "  var after = chainNames(g);",
     "  for (var ai = 0; ai < after.length; ai++) {",
     "    if (ALLOWED.indexOf(after[ai]) !== -1 || REFUSED.indexOf(after[ai]) !== -1) continue;",
-    "    var val; try { val = g[after[ai]]; } catch (e) { continue; }",
-    "    if (val !== undefined) stillOpen.push(after[ai]);",
+    // read each object of the chain by descriptor: a value read through the global object sees the
+    // pinned own undefined and misses an accessor left on a prototype (ef19v, escape 3)
+    "    for (var co = g; co && co !== objProto; co = Object.getPrototypeOf(co)) {",
+    "      var cd; try { cd = Object.getOwnPropertyDescriptor(co, after[ai]); } catch (e) { cd = undefined; }",
+    "      if (cd && (cd.get || cd.set || cd.value !== undefined)) { stillOpen.push(after[ai]); break; }",
+    "    }",
     "  }",
     // compile the candidate, close code generation, and only then run its top level: top-level code
     // runs when the compiled function is called, and must not find eval or a function constructor open
@@ -217,7 +227,7 @@ export function guardedSource(sourceText, declaredDestinations) {
     "  [\"setTimeout\", \"setInterval\"].forEach(function (name) {",
     "    var orig = g[name];",
     "    if (typeof orig !== \"function\") return;",
-    "    pin(g, name, function (fn) { if (typeof fn !== \"function\") { throw new Error(\"extension-sandbox: \" + name + \" with a string is not available\"); } return orig.apply(g, arguments); });",
+    "    pin(g, name, function (fn) { if (typeof fn !== \"function\") { throw new Error(\"extension-sandbox: \" + name + \" with a string is not available\"); } return rApply(orig, g, arguments); });",
     "  });",
     "  if (factory) { try { built = factory(); } catch (err) { built = err; } }",
     "  listen(function (data) {",
