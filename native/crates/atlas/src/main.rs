@@ -25,6 +25,7 @@ use atlas_core::world::Atlas;
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
 use bevy::post_process::bloom::{Bloom, BloomCompositeMode, BloomPrefilter};
 use bevy::prelude::*;
+use bevy::render::renderer::RenderAdapterInfo;
 use bevy::window::{PresentMode, WindowEvent, WindowResolution};
 use bevy::camera::visibility::RenderLayers;
 use bevy::camera::ClearColorConfig;
@@ -57,6 +58,16 @@ fn rest(time: Res<Time<Real>>, mut input: MessageReader<WindowEvent>, mut settin
     };
     if settings.focused_mode != focused || settings.unfocused_mode != unfocused {
         *settings = WinitSettings { focused_mode: focused, unfocused_mode: unfocused };
+    }
+}
+
+/// Drawn by software, one picture can take most of a processor, and a home screen stays open all day.
+/// Exit before the first picture, with a code of its own, so the caller can open something lighter.
+fn need_graphics(adapter: Res<RenderAdapterInfo>) {
+    // by its printed name: the enum's crate is not a direct dependency
+    if format!("{:?}", adapter.device_type) == "Cpu" {
+        eprintln!("atlas: only software can draw here ({}); --software runs anyway", adapter.name);
+        std::process::exit(4);
     }
 }
 
@@ -114,7 +125,8 @@ fn main() {
         eprintln!("{src}: no kernel {kernel} was loaded, so this standing input joined nothing");
     }
 
-    let mut ui = Ui { machine: (args.machine || args.home).then(|| machine::Machine::new(args.home)), os: args.os, reduced_motion: args.reduced_motion, underground: args.support, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), palette: args.palette, search: args.search.clone().unwrap_or_default(), ..default() };
+    let home = args.home.then(|| args.title.clone().unwrap_or_else(|| "This computer".into()));
+    let mut ui = Ui { machine: (args.machine || args.home).then(|| machine::Machine::new(home.clone())), os: args.os, reduced_motion: args.reduced_motion, underground: args.support, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), palette: args.palette, search: args.search.clone().unwrap_or_default(), ..default() };
     let settings = match &args.theme_settings {
         None => atlas_theme::Settings::default(),
         Some(p) => match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
@@ -184,7 +196,7 @@ fn main() {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
-            title: if args.home { "This machine" } else { "Atlas" }.into(),
+            title: home.unwrap_or_else(|| "Atlas".into()),
             name: args.home.then(|| HOME_APP_ID.into()),
             resolution,
             present_mode: if unattended { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync },
@@ -240,6 +252,9 @@ fn main() {
     .add_systems(EguiPrimaryContextPass, (ui::setup_fonts, ui::apply_visuals, ui::panels).chain());
     if args.home && !unattended {
         app.add_systems(Last, rest);
+        if !args.software {
+            app.add_systems(Startup, need_graphics);
+        }
     }
     if let Some(c) = capture {
         app.insert_resource(c).add_systems(Update, capture::run_capture.after(scene::draw_edges));

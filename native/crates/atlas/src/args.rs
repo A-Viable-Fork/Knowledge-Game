@@ -6,7 +6,8 @@
 use std::path::PathBuf;
 
 pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-motion] [--support] [--theme NAME] [--theme-settings FILE]
-      [--actions FILE] [--launcher SOCKET] [--search TEXT] [--palette] [--machine] [--home]
+      [--actions FILE] [--launcher SOCKET] [--search TEXT] [--palette] [--machine]
+      [--home [--title TEXT] [--software]]
       [--screenshot OUT.png [--zoom K] [--size WxH]] [--sweep OUT.csv]
 
   --kernels DIR       load every *.json in DIR (default: the bundled invented fixture)
@@ -24,7 +25,10 @@ pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-mo
   --search TEXT       start with TEXT in the claim search box
   --machine           open This machine (M)
   --home              This machine is the whole app: no map behind it, still frames while idle; exits with 3
-                      when the launcher offers nothing, so a caller can open something else
+                      when the launcher offers nothing, and with 4 when only software can draw, so a caller
+                      can open something else
+  --title TEXT        what home calls this computer (default: This computer)
+  --software          let home run where only software can draw, which is slow
   --palette           start with the command palette open (P opens and closes it)
   --screenshot OUT    render one settled frame to OUT and exit
   --zoom K            camera zoom in screen pixels per world unit (with --screenshot)
@@ -48,6 +52,8 @@ pub struct Args {
     pub palette: bool,
     pub machine: bool,
     pub home: bool,
+    pub title: Option<String>,
+    pub software: bool,
     pub screenshot: Option<PathBuf>,
     pub zoom: Option<f32>,
     pub size: Option<(u32, u32)>,
@@ -74,6 +80,8 @@ impl Args {
                 "--search" => a.search = Some(need(&mut it, &f)?),
                 "--machine" => a.machine = true,
                 "--home" => a.home = true,
+                "--title" => a.title = Some(need(&mut it, &f)?),
+                "--software" => a.software = true,
                 "--palette" => a.palette = true,
                 "--screenshot" => a.screenshot = Some(need(&mut it, &f)?.into()),
                 "--sweep" => a.sweep = Some(need(&mut it, &f)?.into()),
@@ -107,6 +115,9 @@ impl Args {
         // home has no map, so a flag that needs one is a mistake, said rather than ignored
         if a.home && (a.kernels.is_some() || a.claim.is_some() || a.os || a.support || a.palette || a.search.is_some() || a.sweep.is_some()) {
             return Err("--home has no map: leave out --kernels, --claim, --os, --support, --palette, --search and --sweep".into());
+        }
+        if !a.home && (a.title.is_some() || a.software) {
+            return Err("--title and --software belong to --home".into());
         }
         Ok(a)
     }

@@ -16,11 +16,13 @@ pub struct Machine {
     result: Option<Result<String, String>>,
     /// nothing lies behind this galaxy, so there is no way back to offer
     home: bool,
+    /// what home is called; the menu entry that opened it carries the same words
+    title: String,
 }
 
 impl Machine {
-    pub fn new(home: bool) -> Machine {
-        Machine { home, ..Default::default() }
+    pub fn new(home: Option<String>) -> Machine {
+        Machine { home: home.is_some(), title: home.unwrap_or_default(), ..Default::default() }
     }
 
     fn select(&mut self, index: usize) {
@@ -97,7 +99,9 @@ impl Machine {
                 let margin = if compact { 14.0 } else { 36.0 };
                 let bounds = screen.shrink(margin);
                 let narrow = bounds.width() < 525.0;
-                let title = if narrow || self.home {
+                let title = if self.home {
+                    self.title.as_str()
+                } else if narrow {
                     "This machine"
                 } else {
                     "Atlas    /    This machine"

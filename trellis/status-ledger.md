@@ -762,8 +762,9 @@ default table for an invented node, with a stub opener. A live GNOME session rem
 Home (2026-12-22). `atlas --home` makes that galaxy the whole app: no kernel is loaded, there is no
 way back to offer, and flags that need a map are refused (`cargo test -p atlas --locked`). Run by
 hand on software Vulkan against Research_OS's own launcher: it draws the launcher's twelve rows,
-exits with 3 before any window when no launcher answers, and exits with an error where no Vulkan
-driver exists. `native/package.nix` builds it, tests included, from nixpkgs f1e5c356 with that
+exits with 3 before any window when no launcher answers, exits with 4 where only software can draw
+unless `--software` is given, and exits with an error where no Vulkan driver exists. Real graphics
+hardware remains untested. `native/package.nix` builds it, tests included, from nixpkgs f1e5c356 with that
 revision's rustc 1.98.1.
 
 `native/` is a Cargo workspace on Bevy 0.20.1 that renders kernels in the provisional Atlas kernel
