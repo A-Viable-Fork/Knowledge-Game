@@ -8,6 +8,8 @@
 //   fetch that only ever reaches an exact string match against that list, everything else refused by
 //   name before any real network attempt, and a matched call proceeds through the environment's own
 //   real fetch (no second implementation of HTTP here).
+//   Redirects are followed by the host one hop at a time, each hop only to an address on the same list; a
+//   redirect elsewhere, or one a browser will not show, is refused (ef19f2).
 // Contract: runInSandbox(sourceText, input, opts?) -> Promise<{ok:true, result} | {ok:false, error}>.
 //   opts is either a bare number (legacy timeoutMs, kept for the one internal caller that still uses
 //   it) or {timeoutMs=2000, declaredDestinations=[]}. sourceText must define a top-level function
@@ -262,6 +264,8 @@ const IMPORT_TOKEN = /\bimport\b/;
 
 // The host half of a routed fetch: the exact list again (a message can come from candidate code as
 // well as from the harness), then the environment's own fetch, with the reply sent back as plain data.
+const MAX_REDIRECTS = 20;
+
 async function hostFetch(m, declaredDestinations) {
   if (!m || typeof m.url !== "string" || declaredDestinations.indexOf(m.url) === -1) {
     return { kind: "fetch-reply", id: m && m.id, ok: false, error: "extension-sandbox: destination not declared: " + (m && m.url) };
@@ -271,8 +275,34 @@ async function hostFetch(m, declaredDestinations) {
   }
   try {
     const init = {};
-    for (const k of ["method", "headers", "body", "redirect"]) if (m.init && m.init[k] !== undefined) init[k] = m.init[k];
-    const res = await globalThis.fetch(m.url, init);
+    for (const k of ["method", "headers", "body"]) if (m.init && m.init[k] !== undefined) init[k] = m.init[k];
+    const mode = m.init && m.init.redirect !== undefined ? m.init.redirect : "follow";
+    // Redirects are never left to fetch: each hop is checked against the declared list, so a declared address
+    // cannot hand the request on to one the extension did not declare (ef19f2).
+    let url = m.url, res;
+    for (let hop = 0; ; hop++) {
+      res = await globalThis.fetch(url, { ...init, redirect: "manual" });
+      if (res.type === "opaqueredirect") {
+        // a browser hides the next address of a manual redirect, so it cannot be checked: refuse it
+        return { kind: "fetch-reply", id: m.id, ok: false, error: "extension-sandbox: a redirect could not be checked against the declared destinations" };
+      }
+      const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      if (location === null || mode === "manual") break;
+      if (mode === "error") return { kind: "fetch-reply", id: m.id, ok: false, error: "extension-sandbox: redirected, and redirect is \"error\"" };
+      if (hop >= MAX_REDIRECTS) return { kind: "fetch-reply", id: m.id, ok: false, error: "extension-sandbox: too many redirects" };
+      let next;
+      try { next = new URL(location, url).href; } catch (e) { next = null; }
+      if (next === null || declaredDestinations.indexOf(next) === -1) {
+        return { kind: "fetch-reply", id: m.id, ok: false, error: "extension-sandbox: redirect to a destination not declared: " + next };
+      }
+      // as fetch does: 303, and 301 or 302 after a POST, go on as a GET without a body
+      if (res.status === 303 || ((res.status === 301 || res.status === 302) && String(init.method || "GET").toUpperCase() === "POST")) {
+        if (String(init.method || "GET").toUpperCase() !== "HEAD") init.method = "GET";
+        delete init.body;
+      }
+      try { await res.arrayBuffer(); } catch (e) { void e; }
+      url = next;
+    }
     const headers = [];
     res.headers.forEach((v, k) => headers.push([k, v]));
     const body = await res.arrayBuffer();

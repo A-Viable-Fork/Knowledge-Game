@@ -233,6 +233,7 @@
 | `build/check-sandbox-allowlist.mjs` | verifies that the extension sandbox (api/extension-sandbox.js) runs a candidate against an allowlist: before any candidate byte runs, the worker's global object and its navigator keep only what a pure function needs, and every other own or inherited property reads as absent or throws a named refusal. |
 | `build/check-sandbox-boundary.mjs` | verifies that the extension sandbox (api/extension-sandbox.js) is a boundary and not only a convention: candidate code cannot call a saved real fetch, cannot reach require or process (directly, through the Function constructor, or through a function's constructor), cannot load a module with import() (directly or by building the call from a string, inside extensionMain or at the candidate's top level while it is built), and cannot reach an undeclared address, or reach the network through a hidden handle on the global object (Node's HTTP client keeps one under a registered symbol), while a declared address still answers. |
 | `build/check-sandbox-escapes.mjs` | verifies that the extension sandbox (api/extension-sandbox.js) holds against candidate code that rewrites built-ins or plants an accessor: the escapes Duet B found in the check job ef19v (probe file build/escape-probe-ef19v.mjs on branch claude/ef19v-escape-probes, 3a6958a), turned into a check (job ef19f). |
+| `build/check-sandbox-redirects.mjs` | verifies that a sandboxed extension's declared fetch (api/extension-sandbox.js) cannot be carried by an HTTP redirect to an address the extension did not declare (job ef19f2, from the ef19fv check's finding 3). |
 | `build/check-sandbox-storage.mjs` | verifies that candidate code in the extension sandbox (api/extension-sandbox.js) cannot reach the page's stored data: indexedDB, caches, the storage manager (navigator.storage), localStorage, sessionStorage, the cookie store, the old file system and database entry points, and the file pickers. |
 | `build/check-seams.mjs` | verifies the three hot-swap seams (claims 16, 17, 18): each interface exists, and nothing outside it reads the reserved field or surface it carries. |
 | `build/check-skin-presets.mjs` | verifies the density and motion presets that sit on top of any skin. |
@@ -1040,6 +1041,7 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `build/check-sandbox-allowlist.mjs` | names | `build/check-sandbox-boundary.mjs` |
 | `build/check-sandbox-boundary.mjs` | names | `api/extension-sandbox.js` |
 | `build/check-sandbox-escapes.mjs` | names | `api/extension-sandbox.js` |
+| `build/check-sandbox-redirects.mjs` | names | `api/extension-sandbox.js` |
 | `build/check-sandbox-storage.mjs` | names | `api/extension-sandbox.js` |
 | `build/check-seams.mjs` | names | `build/found-community.mjs` |
 | `build/check-seams.mjs` | names | `vendor/api/credential.js` |
