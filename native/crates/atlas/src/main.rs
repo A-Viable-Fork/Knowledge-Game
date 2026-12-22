@@ -1,7 +1,8 @@
 // Role: entry point of the native Atlas starfield: parses arguments, loads kernels, builds the Bevy
 //   app (HDR camera with bloom, scene systems, egui panels) and starts it.
 // Contract: `atlas --help` prints usage; a malformed kernel is listed in the load report and
-//   skipped, never fatal; `--screenshot` and `--sweep` exit after their run.
+//   skipped, never fatal; `--screenshot` and `--sweep` exit after their run; `--home` loads no kernel and exits
+//   with 3 before any window when the launcher offers nothing.
 // Invariant: kernels are read only through `atlas_core::KernelSource`; the camera never moves a
 //   node.
 
@@ -27,6 +28,7 @@ use bevy::prelude::*;
 use bevy::window::{PresentMode, WindowResolution};
 use bevy::camera::visibility::RenderLayers;
 use bevy::camera::ClearColorConfig;
+use bevy::winit::{UpdateMode, WinitSettings};
 use bevy_egui::{EguiGlobalSettings, EguiPlugin, EguiPrimaryContextPass, PrimaryEguiContext};
 use capture::{Capture, FrameClock, Mode, Shots, Step};
 use state::*;
@@ -34,6 +36,10 @@ use state::*;
 const DISPLAY: &[u8] = include_bytes!("../../../assets/fonts/RedHatDisplay-ExtraBold.ttf");
 const TEXT: &[u8] = include_bytes!("../../../assets/fonts/RedHatText-Regular.ttf");
 const SEMI: &[u8] = include_bytes!("../../../assets/fonts/RedHatText-SemiBold.ttf");
+
+/// The home window's application id, the name of the desktop entry Research_OS gives it.
+const HOME_APP_ID: &str = "research-os-machine";
+const IDLE: std::time::Duration = std::time::Duration::from_secs(5);
 
 fn measures() -> Fonts {
     Fonts {
@@ -51,6 +57,11 @@ fn main() {
             std::process::exit(if m.starts_with("atlas [") { 0 } else { 2 });
         }
     };
+    let launcher = launch::connect(args.launcher.as_deref());
+    if args.home && launcher.stars.is_empty() {
+        eprintln!("atlas: nothing to show at home: {}", launcher.note.as_deref().unwrap_or("the launcher returned an empty list"));
+        std::process::exit(3);
+    }
     let (w, h) = args.size.unwrap_or((1600, 900));
     let vp = Viewport::new(w as f32, h as f32);
 
@@ -60,7 +71,8 @@ fn main() {
         Some(d) => Box::new(io::DirSource(d.clone())),
         None => Box::new(io::BundledSource),
     };
-    for (name, text) in source.list() {
+    let documents = if args.home { Vec::new() } else { source.list() };
+    for (name, text) in documents {
         match text {
             Ok(t) => {
                 let r = if io::is_standing(&name) { atlas.add_standing(&name, &t) } else { atlas.add(&name, &t, &fonts).map(|_| ()) };
@@ -83,7 +95,7 @@ fn main() {
         eprintln!("{src}: no kernel {kernel} was loaded, so this standing input joined nothing");
     }
 
-    let mut ui = Ui { machine: args.machine.then(Default::default), os: args.os, reduced_motion: args.reduced_motion, underground: args.support, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), palette: args.palette, search: args.search.clone().unwrap_or_default(), ..default() };
+    let mut ui = Ui { machine: (args.machine || args.home).then(|| machine::Machine::new(args.home)), os: args.os, reduced_motion: args.reduced_motion, underground: args.support, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), palette: args.palette, search: args.search.clone().unwrap_or_default(), ..default() };
     let settings = match &args.theme_settings {
         None => atlas_theme::Settings::default(),
         Some(p) => match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
@@ -153,7 +165,8 @@ fn main() {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
-            title: "Atlas".into(),
+            title: if args.home { "This machine" } else { "Atlas" }.into(),
+            name: args.home.then(|| HOME_APP_ID.into()),
             resolution,
             present_mode: if unattended { PresentMode::AutoNoVsync } else { PresentMode::AutoVsync },
             ..default()
@@ -170,7 +183,7 @@ fn main() {
     .insert_resource(vp)
     .insert_resource(ui)
     .insert_resource(actions::load(args.actions.as_deref()))
-    .insert_resource(launch::connect(args.launcher.as_deref()))
+    .insert_resource(launcher)
     .insert_resource(Flight::default())
     .insert_resource(FontSet { display: Handle::default(), text: Handle::default(), semi: Handle::default(), measure: fonts })
     .init_resource::<scene::Spawned>()
@@ -206,6 +219,10 @@ fn main() {
             .chain(),
     )
     .add_systems(EguiPrimaryContextPass, (ui::setup_fonts, ui::apply_visuals, ui::panels).chain());
+    if args.home && !unattended {
+        // a home screen stays open all day: draw on input, and seldom otherwise
+        app.insert_resource(WinitSettings { focused_mode: UpdateMode::reactive(IDLE), unfocused_mode: UpdateMode::reactive_low_power(IDLE) });
+    }
     if let Some(c) = capture {
         app.insert_resource(c).add_systems(Update, capture::run_capture.after(scene::draw_edges));
     }

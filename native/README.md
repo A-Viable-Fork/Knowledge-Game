@@ -186,10 +186,19 @@ theme and keeps its actions outside the claim index, search, support links and s
 
 Each star comes from the launcher's `list` reply, in order. Select a star by clicking it or using
 the arrow keys. Large lists use pages of nine stars. Narrow windows show a scrollable list.
-Read the action's description and sudo mark, then press **Enter** or **Open window**. Only the
-selected id goes to the launcher. Review the commands and enter any password in Console.
+Read the action's description and whether it asks for a password, then press **Enter** or **Open window**. Only the
+selected id goes to the launcher. What opens has its own window; enter any password only there.
 A refusal appears beside the action. **Refresh** replaces the list and can reconnect after the
 launcher starts. The galaxy works without the palette's six-field actions file.
+
+`atlas --home` makes this galaxy the whole app, for a computer where it is the first thing a person
+sees: nothing lies behind it, so there is no way back to offer, no essay is loaded, and it draws on
+input and otherwise about every five seconds. When the launcher offers nothing it exits with 3 before any window
+opens, so the caller can open something else.
+
+`package.nix` builds the app from another nixpkgs as well as from this flake: `callPackage
+./native/package.nix { rustPlatform = rustPackages_1_98.rustPlatform; }` where the default rustc is
+older than `Cargo.toml` asks for.
 
 From `native/`, `cargo test -p atlas --locked` drives the galaxy against a stand-in socket.
 For a layout check, use `atlas --machine --launcher SOCKET --screenshot out.png`. A screenshot

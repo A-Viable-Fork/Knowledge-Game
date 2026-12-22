@@ -1,6 +1,6 @@
 // Role: This machine, Atlas's local galaxy of actions, separate from the essay and claim index.
 // Contract: one star per launcher row, in order. A click selects, arrows move, Enter or Open window
-//   asks for the selected id. Esc returns to the same map. Refresh replaces the whole list.
+//   asks for the selected id. Esc returns to the same map, except at home, where there is none. Refresh replaces the whole list.
 // Invariant: only the launcher's public fields appear here. The action window owns every prompt.
 
 use crate::launch::Launcher;
@@ -14,9 +14,15 @@ use std::f32::consts::TAU;
 pub struct Machine {
     selected: usize,
     result: Option<Result<String, String>>,
+    /// nothing lies behind this galaxy, so there is no way back to offer
+    home: bool,
 }
 
 impl Machine {
+    pub fn new(home: bool) -> Machine {
+        Machine { home, ..Default::default() }
+    }
+
     fn select(&mut self, index: usize) {
         self.selected = index;
         self.result = None;
@@ -39,7 +45,7 @@ impl Machine {
         let screen = ctx.content_rect();
         let count = launcher.stars.len();
         let key = |k| ctx.input(|i| i.key_pressed(k));
-        if key(Key::Escape) {
+        if key(Key::Escape) && !self.home {
             return true;
         }
         let mut back = false;
@@ -91,7 +97,7 @@ impl Machine {
                 let margin = if compact { 14.0 } else { 36.0 };
                 let bounds = screen.shrink(margin);
                 let narrow = bounds.width() < 525.0;
-                let title = if narrow {
+                let title = if narrow || self.home {
                     "This machine"
                 } else {
                     "Atlas    /    This machine"
@@ -111,7 +117,8 @@ impl Machine {
                         .layout(egui::Layout::right_to_left(egui::Align::Center)),
                 );
                 header.spacing_mut().interact_size = vec2(if narrow { 60.0 } else { 82.0 }, 30.0);
-                back = header
+                back = !self.home
+                    && header
                     .button(if narrow { "Back" } else { "Back to map   Esc" })
                     .clicked();
                 refresh = header.button("Refresh").clicked();
@@ -146,7 +153,7 @@ impl Machine {
                         ui.add_space(10.0);
                         ui.spacing_mut().interact_size.y = 30.0;
                         for (i, row) in launcher.stars.iter().enumerate() {
-                            let suffix = if row.sudo { "   ·   sudo" } else { "" };
+                            let suffix = if row.sudo { "   ·   password" } else { "" };
                             let label = RichText::new(format!("      {}{suffix}", row.name)).size(15.0);
                             let entry = ui.selectable_label(self.selected == i, label);
                             let color = if row.sudo { theme.edges.weak } else { theme.panel.accent };
@@ -174,7 +181,7 @@ impl Machine {
                     p.text(
                         body.left_bottom(),
                         Align2::LEFT_BOTTOM,
-                        "Arrow keys to select    ·    Enter to open    ·    Esc to return",
+                        if self.home { "Arrow keys to select    ·    Enter to open" } else { "Arrow keys to select    ·    Enter to open    ·    Esc to return" },
                         FontId::proportional(14.0),
                         c32(theme.text.muted),
                     );
@@ -214,7 +221,7 @@ impl Machine {
                             .strong(),
                     );
                     if row.sudo {
-                        ui.label(RichText::new("  ·  SUDO").color(c32(t.edges.weak)).size(12.0).strong());
+                        ui.label(RichText::new("  ·  PASSWORD").color(c32(t.edges.weak)).size(12.0).strong());
                     }
                 });
                 ui.add_space(15.0);
@@ -225,9 +232,9 @@ impl Machine {
                 ui.separator();
                 ui.add_space(10.0);
                 let note = if row.sudo {
-                    "Review the commands in Console. Enter your password only in that window."
+                    "It shows its commands first. Enter your password only in the window it opens."
                 } else {
-                    "Console shows the commands before they run."
+                    "It opens in its own window."
                 };
                 ui.label(RichText::new(note).color(muted).size(14.0));
                 ui.add_space(15.0);
@@ -324,7 +331,7 @@ impl Machine {
                 p.text(
                     label + vec2(0.0, 19.0),
                     Align2::CENTER_CENTER,
-                    "SUDO",
+                    "PASSWORD",
                     FontId::proportional(11.0),
                     color,
                 );

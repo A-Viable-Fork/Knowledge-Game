@@ -13,41 +13,12 @@
     let
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
-      # Libraries Bevy and winit open at run time (dlopen), so they go on LD_LIBRARY_PATH.
-      runtimeLibs = pkgs: with pkgs; [
-        vulkan-loader
-        wayland
-        libxkbcommon
-        alsa-lib
-        udev
-        libx11
-        libxcursor
-        libxi
-        libxrandr
-      ];
+      # rustc in this pin meets the workspace's rust-version, so the package takes the defaults.
+      atlas = pkgs: pkgs.callPackage ./package.nix { };
     in
     {
       packages = forAll (pkgs: {
-        default = pkgs.rustPlatform.buildRustPackage {
-          pname = "atlas";
-          version = "0.1.0";
-          src = ./.;
-          cargoLock.lockFile = ./Cargo.lock;
-          nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
-          buildInputs = runtimeLibs pkgs;
-          cargoBuildFlags = [ "-p" "atlas" ];
-          # The command contract is shared with the web app, one level above native/.
-          preCheck = ''
-            mkdir -p ../design
-            cp ${../design/contract.json} ../design/contract.json
-          '';
-          cargoTestFlags = [ "-p" "atlas-core" "-p" "atlas" ];
-          postFixup = ''
-            wrapProgram $out/bin/atlas \
-              --prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath (runtimeLibs pkgs)}
-          '';
-          meta.mainProgram = "atlas";
-        };
+        default = atlas pkgs;
       });
 
       apps = forAll (pkgs: {
@@ -59,8 +30,8 @@
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
-          packages = with pkgs; [ cargo rustc rustfmt clippy pkg-config ] ++ runtimeLibs pkgs;
-          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (runtimeLibs pkgs);
+          packages = with pkgs; [ cargo rustc rustfmt clippy pkg-config ] ++ (atlas pkgs).runtimeLibs;
+          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath ((atlas pkgs).runtimeLibs);
         };
       });
     };

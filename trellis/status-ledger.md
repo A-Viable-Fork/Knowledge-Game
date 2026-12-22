@@ -759,6 +759,13 @@ pages, one request on held Enter, refusal and loss of the socket against an inve
 The saved frame in `native/docs/screenshots/8-this-machine.png` used the Research_OS module's
 default table for an invented node, with a stub opener. A live GNOME session remains untested.
 
+Home (2026-12-22). `atlas --home` makes that galaxy the whole app: no kernel is loaded, there is no
+way back to offer, and flags that need a map are refused (`cargo test -p atlas --locked`). Run by
+hand on software Vulkan against Research_OS's own launcher: it draws the launcher's twelve rows,
+exits with 3 before any window when no launcher answers, and exits with an error where no Vulkan
+driver exists. `native/package.nix` builds it, tests included, from nixpkgs f1e5c356 with that
+revision's rustc 1.98.1.
+
 `native/` is a Cargo workspace on Bevy 0.20.1 that renders kernels in the provisional Atlas kernel
 format as a zoomable starfield. What its own checks enforce: `cargo test -p atlas-core -p atlas-theme` (kernel
 parsing and rejection, bit-for-bit layout determinism, adding a kernel moves no existing node,

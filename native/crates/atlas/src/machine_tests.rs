@@ -88,3 +88,18 @@ fn arrows_reach_every_star_across_pages_and_wrap() {
     view.step(21, false);
     assert_eq!(view.selected, 20);
 }
+
+#[test]
+fn home_offers_no_way_back_and_refuses_flags_that_need_a_map() {
+    let ctx = egui::Context::default();
+    let mut launcher = Launcher::default();
+    assert!(frame(&ctx, &mut Machine::new(false), &mut launcher, Key::Escape, 1200.0));
+    assert!(!frame(&ctx, &mut Machine::new(true), &mut launcher, Key::Escape, 1200.0));
+
+    let parse = |flags: &[&str]| crate::args::Args::parse(["atlas"].iter().chain(flags).map(|s| s.to_string()));
+    assert!(parse(&["--home"]).unwrap().home);
+    assert!(parse(&["--home", "--launcher", "x", "--theme", "galaxy", "--size", "800x600"]).is_ok());
+    for flags in [&["--home", "--kernels", "x"][..], &["--home", "--claim", "x"], &["--home", "--os"], &["--home", "--support"], &["--home", "--palette"], &["--home", "--search", "x"], &["--home", "--sweep", "x"]] {
+        assert!(parse(flags).unwrap_err().starts_with("--home has no map"), "{flags:?}");
+    }
+}

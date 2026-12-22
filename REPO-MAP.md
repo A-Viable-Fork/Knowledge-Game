@@ -673,8 +673,8 @@
 | `native/crates/atlas/src/input.rs` | Camera input and motion: cursor-centred wheel zoom, touchpad pinch, drag to pan, click to open a claim or fly one level deeper, keyboard zoom and pan, camera flights, dropped files. |
 | `native/crates/atlas/src/io.rs` | Native kernel sources: a directory of kernel files, a single dropped file, and the bundled invented fixture. |
 | `native/crates/atlas/src/launch.rs` | The palette's link to Research_OS's launcher: at start it asks which actions the launcher allows, and Enter on one of them asks the launcher to open that action's window. |
-| `native/crates/atlas/src/machine.rs` |  |
-| `native/crates/atlas/src/machine_tests.rs` |  |
+| `native/crates/atlas/src/machine.rs` | This machine: the galaxy of actions the local launcher offers, and the home view when it is the whole app. |
+| `native/crates/atlas/src/machine_tests.rs` | Drives This machine by keyboard against an invented launcher, home included. |
 | `native/crates/atlas/src/main.rs` | Entry point of the native Atlas starfield: parses arguments, loads kernels, builds the Bevy app (HDR camera with bloom, scene systems, egui panels) and starts it. |
 | `native/crates/atlas/src/scene.rs` | Puts each galaxy on screen and keeps it current every frame: text runs rasterized at their quantized on-screen size, claim stars sized by what rests on them, galaxy glow and arm dust, the background dust field, and support lines. |
 | `native/crates/atlas/src/state.rs` | The app's shared resources (the loaded atlas, camera, flight, mode, focus, fonts), with the core's camera arithmetic (`atlas_core::camera`) wrapped for Bevy's screen vectors. |
@@ -686,8 +686,9 @@
 | `native/docs/screenshots/5-os-held-killed.jpg` | A screenshot of the native Atlas app. |
 | `native/docs/screenshots/6-malformed-skipped.jpg` | A screenshot of the native Atlas app. |
 | `native/docs/screenshots/7-reduced-motion.jpg` | A screenshot of the native Atlas app. |
-| `native/docs/screenshots/8-this-machine.png` |  |
+| `native/docs/screenshots/8-this-machine.png` | This machine with nine actions, rendered before its password label replaced sudo. |
 | `native/flake.nix` | The Nix flake for building on NixOS. |
+| `native/package.nix` | The native Atlas as one Nix package, for the flake and for a machine building it from its own nixpkgs. |
 | `periphery/README.md` | What the periphery holds and its one way into the kernel. |
 | `repo-map-manifest.json` | Descriptions the repository map reads. |
 | `root.css` | Styles for the root entrance page. |
@@ -1906,6 +1907,7 @@ Extracted from code and Markdown files outside any family: `imports` (a relative
 | `trellis/status-ledger.md` | names | `manifests/capability.json` |
 | `trellis/status-ledger.md` | names | `manifests/network.json` |
 | `trellis/status-ledger.md` | names | `native/docs/screenshots/8-this-machine.png` |
+| `trellis/status-ledger.md` | names | `native/package.nix` |
 | `trellis/status-ledger.md` | names | `native/README.md` |
 | `trellis/status-ledger.md` | names | `periphery/account-screen.js` |
 | `trellis/status-ledger.md` | names | `periphery/alerts-panel.js` |
