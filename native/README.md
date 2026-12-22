@@ -195,8 +195,9 @@ launcher starts. The galaxy works without the palette's six-field actions file.
 sees: nothing lies behind it, so there is no way back to offer, no essay is loaded, and it draws on
 input and otherwise about every five seconds. When the launcher offers nothing it exits with 3 before any window
 opens, and when only software can draw it exits with 4 before the first picture, since one picture
-can then take most of a processor; `--software` runs it anyway. Either way the caller can open
-something else. `--title TEXT` sets the name at the top and on the window (default "This computer").
+can then take most of a processor; `--software` runs it anyway. With no graphics driver at all it
+exits with 5, and with no display with 6, each with one sentence saying so. In every case the caller
+can open something else. `--title TEXT` sets the name at the top and on the window (default "This computer").
 
 `package.nix` builds the app from another nixpkgs as well as from this flake: `callPackage
 ./native/package.nix { rustPlatform = rustPackages_1_98.rustPlatform; }` where the default rustc is

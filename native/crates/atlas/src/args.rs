@@ -27,6 +27,7 @@ pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-mo
   --home              This machine is the whole app: no map behind it, still frames while idle; exits with 3
                       when the launcher offers nothing, and with 4 when only software can draw, so a caller
                       can open something else
+                      (every start: 5 when no graphics driver can draw, 6 when there is no display)
   --title TEXT        what home calls this computer (default: This computer)
   --software          let home run where only software can draw, which is slow
   --palette           start with the command palette open (P opens and closes it)

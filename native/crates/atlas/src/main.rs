@@ -2,7 +2,8 @@
 //   app (HDR camera with bloom, scene systems, egui panels) and starts it.
 // Contract: `atlas --help` prints usage; a malformed kernel is listed in the load report and
 //   skipped, never fatal; `--screenshot` and `--sweep` exit after their run; `--home` loads no kernel and exits
-//   with 3 before any window when the launcher offers nothing.
+//   with 3 before any window when the launcher offers nothing; a start with no display or no graphics driver exits
+//   with a sentence and a code of its own (start.rs).
 // Invariant: kernels are read only through `atlas_core::KernelSource`; the camera never moves a
 //   node.
 
@@ -14,6 +15,7 @@ mod io;
 mod launch;
 mod machine;
 mod scene;
+mod start;
 mod state;
 mod ui;
 
@@ -193,6 +195,7 @@ fn main() {
     // A capture renders at scale 1 so its pixels match --size; an interactive window keeps the
     // desktop's scale factor (an override, once given, is taken as the scale itself).
     let resolution = if unattended { WindowResolution::new(w, h).with_scale_factor_override(1.0) } else { WindowResolution::new(w, h) };
+    start::explain();
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
