@@ -1,14 +1,15 @@
 // Role: reads the claim ids a kernel holds at its pin, and the phrasing-bank entry ids beside them,
 //   so a paper's references can be resolved without copying any claim text into the paper.
 // Contract: idsFromList(text, section) returns the ids of the list items under a top-level key;
-//   readAtPin(clonePath, pin, path) returns the file's text at that commit or null; resolveRefs(paper,
-//   clones) returns {checked, unresolved, skipped} for every reference the paper makes.
+//   resolveRefs(paper, sources) returns {checked, unresolved, skipped} for every reference the paper
+//   makes, where sources maps a kernel name to a reader read(pin, path) -> text or null (a git clone
+//   on a desktop, `node/kernels.mjs`; a cache of files at pins on a phone); claimVersions(read, kernel)
+//   returns each claim's version at the kernel's pin.
 // Invariant: a narrow reader by design. It reads only `  - id: X` items under the named top-level key,
 //   the layout The_Race and A_Thermodynamic_Trap both use (read at c1555b1 and 35caa89); a file in
 //   another layout yields no ids and every reference into it shows as unresolved, never as found.
 "use strict";
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { sha256 } from "./hash.mjs";
 
 export const DEFAULT_BANK = "phrasing/bank.yaml";
 
@@ -22,12 +23,6 @@ export function idsFromList(text, section) {
     if (m) ids.add(m[1]);
   }
   return ids;
-}
-
-export function readAtPin(clonePath, pin, path) {
-  try {
-    return execFileSync("git", ["-C", clonePath, "show", `${pin}:${path}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
-  } catch { return null; }
 }
 
 // every reference the paper makes, with where it was found
@@ -45,13 +40,13 @@ export function referencesOf(paper) {
   return refs;
 }
 
-export function resolveRefs(paper, clones) {
+export function resolveRefs(paper, sources) {
   const cache = new Map();
   const idsFor = (k, kind) => {
     const key = `${k.name}:${kind}`;
     if (!cache.has(key)) {
       const path = kind === "fixed" ? (k.bank || DEFAULT_BANK) : k.entry;
-      const text = clones[k.name] ? readAtPin(clones[k.name], k.pin, path) : null;
+      const text = sources[k.name] ? sources[k.name](k.pin, path) : null;
       cache.set(key, text === null ? null : idsFromList(text, kind === "fixed" ? "entries" : "claims"));
     }
     return cache.get(key);
@@ -64,7 +59,7 @@ export function resolveRefs(paper, clones) {
     const k = (paper.kernels || []).find((x) => x.name === name);
     if (!k) { out.unresolved.push({ ...r, why: `no kernel named ${name} in this paper` }); continue; }
     const ids = idsFor(k, r.kind);
-    if (ids === null) { out.skipped.push({ ...r, why: clones[k.name] ? `cannot read ${r.kind === "fixed" ? (k.bank || DEFAULT_BANK) : k.entry} at ${k.pin}` : `no clone given for ${k.name}` }); continue; }
+    if (ids === null) { out.skipped.push({ ...r, why: sources[k.name] ? `cannot read ${r.kind === "fixed" ? (k.bank || DEFAULT_BANK) : k.entry} at ${k.pin}` : `no clone given for ${k.name}` }); continue; }
     out.checked++;
     if (!ids.has(local)) out.unresolved.push({ ...r, why: `${local} is not in ${k.name} at ${k.pin.slice(0, 7)}` });
   }
@@ -107,15 +102,15 @@ export function topLevelBlocks(text) {
 // A claim's version: a hash of its item in the claims file and its block in standing.yaml beside it,
 // at the pin. Any edit to either, wording, standing or layout, changes it: a reformat raises a flag
 // that one confirm clears, and no real change passes unseen.
-export function claimVersions(clonePath, kernel) {
-  const claimsText = readAtPin(clonePath, kernel.pin, kernel.entry);
+export function claimVersions(read, kernel) {
+  const claimsText = read(kernel.pin, kernel.entry);
   if (claimsText === null) return null;
   const dir = kernel.entry.includes("/") ? kernel.entry.slice(0, kernel.entry.lastIndexOf("/") + 1) : "";
-  const standingText = readAtPin(clonePath, kernel.pin, `${dir}standing.yaml`);
+  const standingText = read(kernel.pin, `${dir}standing.yaml`);
   const standing = standingText === null ? new Map() : topLevelBlocks(standingText);
   const out = new Map();
   for (const [id, block] of blocksFromList(claimsText, "claims")) {
-    out.set(id, createHash("sha256").update(`${block}\n--\n${standing.get(id) || ""}`).digest("hex"));
+    out.set(id, sha256(`${block}\n--\n${standing.get(id) || ""}`));
   }
   return out;
 }

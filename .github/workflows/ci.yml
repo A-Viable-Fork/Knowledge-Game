@@ -68,6 +68,10 @@ jobs:
         run: node build/check-discussion.mjs
       - name: check-extension-seam
         run: node build/check-extension-seam.mjs
+      - name: check-sandbox-boundary
+        run: node build/check-sandbox-boundary.mjs
+      - name: check-sandbox-storage
+        run: node build/check-sandbox-storage.mjs
       - name: check-skins
         run: node build/check-skins.mjs
       - name: check-design-contract
@@ -108,6 +112,8 @@ jobs:
         run: node build/check-inbound-gate.mjs
       - name: check-trellising
         run: node build/check-trellising.mjs
+      - name: the kit gate (repository map current, vendored kit matches its lock)
+        run: node .infra/run.mjs
       - name: check-release
         run: node build/check-release.mjs
       - name: the founded community's own self-check (self-contained, no reference back into this repository)

@@ -7,7 +7,11 @@
 // Invariant: the static scan looks for localStorage, sessionStorage, and indexedDB, the web storage
 //   APIs a personal-data store would use; it does not flag the service worker's Cache Storage API
 //   (`caches.*`), a structurally different concern (cached copies of public static files for offline
-//   use, never personal data), scoped out explicitly here rather than silently.
+//   use, never personal data), scoped out explicitly here rather than silently. One more scoped
+//   exception: api/extension-sandbox.js names these APIs in order to deny them to a candidate, in one
+//   array literal, DENIED_STORAGE, of plain strings. The scan removes that one literal, after checking
+//   it holds only quoted names, and scans the rest of the file like any other; a denial list does not
+//   touch storage, and any other mention in that file still fails.
 "use strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -35,7 +39,13 @@ for (const zone of ["periphery", "api", "vault", "app"]) {
 }
 for (const file of files) {
   const rel = relative(ROOT, file);
-  const source = readFileSync(file, "utf8");
+  let source = readFileSync(file, "utf8");
+  if (rel === join("api", "extension-sandbox.js")) {
+    const lists = source.match(/const DENIED_STORAGE = \[([^\]]*)\];/g) || [];
+    const plain = lists.length === 1 && /^const DENIED_STORAGE = \[(\s*"[A-Za-z]+",?)*\s*\];$/.test(lists[0]);
+    ok(plain, `${rel}: exactly one DENIED_STORAGE literal, holding only quoted names`);
+    if (plain) source = source.replace(lists[0], "");
+  }
   const touches = STORAGE_RE.test(source);
   const isVault = rel === join("vault", "vault.js");
   ok(touches === isVault, `${rel}: ${isVault ? "touches storage (expected, it is the vault)" : touches ? "FORBIDDEN: touches a storage API outside the vault" : "does not touch storage"}`);

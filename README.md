@@ -1,6 +1,12 @@
 # The Knowledge Game
 
-The hub for my interfaces over the [EpiStack protocol](https://github.com/A-Viable-Fork/epistack): every way I make of reading, ranking, mapping or writing against a typed, graded claim graph lives here as one surface among several, over one vendored kernel and one membrane. The first surface is a mobile feed you can point at a community of claims: scroll it, question it, contribute to it, or found a community of your own. The Atlas starfield (`native/`) maps essays as galaxies of claims. A writing desk, where a paper is scaffolded from kernels and written against them, is designed in A-Viable-Fork/Research_OS and planned here.
+A set of interfaces over the [EpiStack protocol](https://github.com/A-Viable-Fork/epistack): each way of reading, ranking, mapping or writing against a typed, graded claim graph is one surface among several, over one vendored kernel and one membrane. The first surface is a mobile feed you can point at a community of claims: scroll it, question it, contribute to it, or found a community of your own. The starfield (`native/`) maps essays as galaxies of claims. A writing desk, where a paper is scaffolded from kernels and written against them, is planned.
+
+<!-- layers:begin -->
+## Where this fits
+
+The Knowledge Game is a set of interfaces for anyone reading or contributing to a community's typed claim graph. Every grade it shows is recomputed on the reader's own device from the published snapshot, the reader sets and can inspect the ranking, and any other client built from the public API can do everything it does. It builds on a claim protocol ([epistack](https://github.com/A-Viable-Fork/epistack)).
+<!-- layers:end -->
 
 The kernel runs on your device. When a surface shows you a claim's standing, nothing decided it for you: your device fetched the community's snapshot, verified its hash, and recomputed every grade from the claim's own support structure. No server computes a grade, so no server could lie to you about one. A surface may use a server for something else (a declared call to an outside service, live collaboration), declared in `manifests/network.json` like every other destination.
 
@@ -19,6 +25,55 @@ Where it is served, which communities are founded, and what is built against the
 **This client is unprivileged, provably.** It holds no capability any client with the snapshot lacks. A minimal independent client, built in CI from the vendored public api alone, reproduces every capability of this app against the same published artifacts, reading and writing. Communities founded here contain no reference to this app; a check greps for it. If you can build a better client, nothing stops you, including us.
 
 **Extensions load through a theorem.** Third-party rankers and renderers install by content hash and run sandboxed; install-time conformance runs the same fuzz that binds our own ranker, so an extension that could move a grade does not load. Our default ranker ships as the first extension, through the same public path.
+
+## Two worked examples
+
+**Rank a feed, and ask why.** Load a community's snapshot, read every claim with its recomputed grade, and order the feed two ways: with no objective, and with "learn efficiently" (claims many others rest on come first).
+
+```js
+// rank.mjs, at the repository root: node rank.mjs
+import { readFileSync } from "node:fs";
+import { createLocalProvider } from "./vendor/api/providers/local-provider.mjs";
+import { createClientApi } from "./vendor/api/client-api.mjs";
+import { orderByObjective, explainPosition } from "./api/ranking.js";
+
+const raw = JSON.parse(readFileSync("app/fixtures/math.snapshot.json", "utf8"));
+const api = createClientApi(createLocalProvider(raw));
+const rows = api.read({});
+for (const weights of [{}, { "learn-efficiently": 1 }]) {
+  console.log(JSON.stringify(weights));
+  orderByObjective(rows, weights, raw.state, {}).slice(0, 2)
+    .forEach((r, i) => console.log(`  ${r.statement.slice(0, 50)}...\n    why: ${explainPosition(r, i)}`));
+}
+```
+
+```
+{}
+  THEOREM (join idempotent): join(a, a) = a for ever...
+    why: null order: grounding, then recency, position 0
+  PROPERTY (untyped floor, fork restores): a crossin...
+    why: null order: grounding, then recency, position 1
+{"learn-efficiently":1}
+  AXIOM (the grade set): the confidence order has th...
+    why: position 0: learn-efficiently (+1.00)
+  AXIOM (the partial order): on the collapsed workin...
+    why: position 1: learn-efficiently (+1.00)
+```
+
+With no objective the feed falls back to a declared order. With one, the axioms everything else rests on rise to the top, and each card can say which component put it there and by how much.
+
+**Prove the ranking cannot move a grade.** The check fuzzes objective vectors over two communities and compares everything a grade depends on before and after:
+
+```
+$ node build/check-ranking-separation.mjs
+[1] fuzzing objective vectors over both fixtures: no grade, receipt read, or support structure moves
+  ok   knowledge-game: the raw snapshot (entries, links, sources, kinds) is byte-identical after 25 ranking passes
+  ok   knowledge-game: api.read() (every grade) is byte-identical after 25 ranking passes
+  ...
+  ok   math: api.gaps() is byte-identical after 25 ranking passes
+```
+
+Ranking changes positions and nothing else, so a reader who sets their own objective sees the same grades as everyone else.
 
 ## The repository accounts for itself
 
