@@ -25,7 +25,7 @@ use atlas_core::world::Atlas;
 use bevy::core_pipeline::tonemapping::{DebandDither, Tonemapping};
 use bevy::post_process::bloom::{Bloom, BloomCompositeMode, BloomPrefilter};
 use bevy::prelude::*;
-use bevy::window::{PresentMode, WindowResolution};
+use bevy::window::{PresentMode, WindowEvent, WindowResolution};
 use bevy::camera::visibility::RenderLayers;
 use bevy::camera::ClearColorConfig;
 use bevy::winit::{UpdateMode, WinitSettings};
@@ -40,6 +40,25 @@ const SEMI: &[u8] = include_bytes!("../../../assets/fonts/RedHatText-SemiBold.tt
 /// The home window's application id, the name of the desktop entry Research_OS gives it.
 const HOME_APP_ID: &str = "research-os-machine";
 const IDLE: std::time::Duration = std::time::Duration::from_secs(5);
+/// Shaders and fonts load over many frames, so a window that rested from the start would stay black.
+const STARTUP: f32 = 20.0;
+const AFTER_INPUT: f32 = 1.0;
+
+/// A home screen stays open all day: draw every frame while starting and just after input, seldom otherwise.
+fn rest(time: Res<Time<Real>>, mut input: MessageReader<WindowEvent>, mut settings: ResMut<WinitSettings>, mut until: Local<f32>) {
+    let now = time.elapsed_secs();
+    if input.read().count() > 0 {
+        *until = now + AFTER_INPUT;
+    }
+    let (focused, unfocused) = if now < until.max(STARTUP) {
+        (UpdateMode::Continuous, UpdateMode::Continuous)
+    } else {
+        (UpdateMode::reactive(IDLE), UpdateMode::reactive_low_power(IDLE))
+    };
+    if settings.focused_mode != focused || settings.unfocused_mode != unfocused {
+        *settings = WinitSettings { focused_mode: focused, unfocused_mode: unfocused };
+    }
+}
 
 fn measures() -> Fonts {
     Fonts {
@@ -220,8 +239,7 @@ fn main() {
     )
     .add_systems(EguiPrimaryContextPass, (ui::setup_fonts, ui::apply_visuals, ui::panels).chain());
     if args.home && !unattended {
-        // a home screen stays open all day: draw on input, and seldom otherwise
-        app.insert_resource(WinitSettings { focused_mode: UpdateMode::reactive(IDLE), unfocused_mode: UpdateMode::reactive_low_power(IDLE) });
+        app.add_systems(Last, rest);
     }
     if let Some(c) = capture {
         app.insert_resource(c).add_systems(Update, capture::run_capture.after(scene::draw_edges));
