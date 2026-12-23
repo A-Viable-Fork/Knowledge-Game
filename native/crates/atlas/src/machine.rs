@@ -260,9 +260,9 @@ impl Machine {
         }
         self.watch(ctx, launcher);
         let box_id = egui::Id::new("machine-find");
-        let mut todo = if ctx.current_pass_index() == 0 { self.keys(ctx) } else { None };
+        let (pressed, typed) = if ctx.current_pass_index() == 0 { self.keys(ctx) } else { Default::default() };
         // A focused button owns Enter; an arrow returns it to the stars.
-        if matches!(todo, Some(Do::Along(_) | Do::In | Do::Out | Do::Shift(_) | Do::Escape)) {
+        if pressed.iter().any(|what| matches!(what, Do::Along(_) | Do::In | Do::Out | Do::Shift(_) | Do::Escape)) {
             ctx.memory_mut(|m| {
                 if let Some(id) = m.focused() {
                     m.surrender_focus(id);
@@ -270,11 +270,23 @@ impl Machine {
             });
         }
         // act on a key before drawing, so the picture is never one key behind
-        if let Some(what) = todo.take()
-            && self.act(what, launcher)
-        {
-            return true;
+        let mut opened = false;
+        for what in pressed {
+            opened = what == Do::Open && self.sky.as_ref().is_some_and(|sky| sky.current().is_some_and(|i| !sky.holds(i)));
+            if self.act(what, launcher) {
+                return true;
+            }
+            // what was pressed after it was meant for the window that opens
+            if opened {
+                break;
+            }
         }
+        if !opened && !typed.is_empty() {
+            self.find(&typed);
+            self.words = Some(typed);
+            self.opening = true;
+        }
+        let mut todo = None;
         let screen = ctx.content_rect();
         egui::Area::new("machine".into()).fixed_pos(screen.min).movable(false).order(egui::Order::Foreground).show(ctx, |ui| {
             ui.set_min_size(screen.size());
@@ -307,7 +319,9 @@ impl Machine {
         }
     }
 
-    fn keys(&mut self, ctx: &egui::Context) -> Option<Do> {
+    /// Every key of this frame, in order: a slow picture gathers several, and dropping one would leave the next on the
+    /// wrong star. Then the letters, which open the search box; a key after a letter belongs to the box.
+    fn keys(&mut self, ctx: &egui::Context) -> (Vec<Do>, String) {
         // the key that closes the search box is the box's own, so ask before the box is drawn
         let finding = self.words.is_some();
         let free = ctx.memory(|m| m.focused().is_none());
@@ -315,19 +329,23 @@ impl Machine {
         let now = ctx.input(|i| i.time);
         let arranging = self.sky.as_ref().is_some_and(|s| s.arranging);
         let mut typed = String::new();
+        let mut todo = Vec::new();
         for event in events {
+            if !typed.is_empty() && !matches!(event, egui::Event::Text(_)) {
+                continue;
+            }
             match event {
                 egui::Event::Key { key, pressed: true, repeat, modifiers, .. } if !finding && !modifiers.ctrl && !modifiers.alt && !modifiers.command => {
                     let step = if key == Key::ArrowLeft { -1 } else { 1 };
                     match key {
-                        Key::ArrowLeft | Key::ArrowRight if arranging && modifiers.shift => return Some(Do::Shift(step)),
-                        Key::ArrowLeft | Key::ArrowRight => return Some(Do::Along(step)),
+                        Key::ArrowLeft | Key::ArrowRight if arranging && modifiers.shift => todo.push(Do::Shift(step)),
+                        Key::ArrowLeft | Key::ArrowRight => todo.push(Do::Along(step)),
                         // held down, these would run through every level at once
-                        Key::ArrowUp if !repeat => return Some(Do::In),
-                        Key::ArrowDown if !repeat => return Some(Do::Out),
-                        Key::Escape if !repeat => return Some(Do::Escape),
-                        Key::Enter if !repeat && free => return Some(Do::Open),
-                        Key::F5 if !repeat => return Some(Do::Refresh),
+                        Key::ArrowUp if !repeat => todo.push(Do::In),
+                        Key::ArrowDown if !repeat => todo.push(Do::Out),
+                        Key::Escape if !repeat => todo.push(Do::Escape),
+                        Key::Enter if !repeat && free => todo.push(Do::Open),
+                        Key::F5 if !repeat => todo.push(Do::Refresh),
                         _ => {}
                     }
                 }
@@ -336,18 +354,12 @@ impl Machine {
                 }
                 egui::Event::MouseWheel { delta, .. } if delta.y != 0.0 && now - self.wheel_at > 0.45 => {
                     self.wheel_at = now;
-                    return Some(if delta.y > 0.0 { Do::In } else { Do::Out });
+                    todo.push(if delta.y > 0.0 { Do::In } else { Do::Out });
                 }
                 _ => {}
             }
         }
-        // quick typing puts several letters in one frame
-        if !typed.is_empty() {
-            self.find(&typed);
-            self.words = Some(typed);
-            self.opening = true;
-        }
-        None
+        (todo, typed)
     }
 
     fn draw(&mut self, ui: &mut Ui, screen: Rect, theme: &Theme, launcher: &Launcher, box_id: egui::Id) -> Option<Do> {

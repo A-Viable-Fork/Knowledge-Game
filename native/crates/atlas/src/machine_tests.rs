@@ -290,3 +290,28 @@ fn a_switch_says_which_way_it_stands_and_is_asked_only_while_someone_is_here() {
     assert!(!launcher.waiting() && asked.try_recv().is_err());
     std::fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn keys_that_share_a_slow_frame_all_count_and_in_order() {
+    let (dir, mut v, mut launcher) = at_home("batch");
+    let ctx = egui::Context::default();
+    // pressed and let go, as egui calls a second press without a release a key held down
+    let taps = |keys: &[Key]| -> Vec<egui::Event> {
+        let up = |k| egui::Event::Key { key: k, physical_key: None, pressed: false, repeat: false, modifiers: Default::default() };
+        keys.iter().flat_map(|&k| [key(k, false, false), up(k)]).collect()
+    };
+    press(&ctx, &mut v, &mut launcher, taps(&[Key::ArrowRight, Key::ArrowUp, Key::ArrowRight]), 1200.0);
+    assert_eq!(place(&v), ["Care", "Undo last apply"]);
+    // the key after an open was meant for the window that opens; here none does, and the star stays
+    press(&ctx, &mut v, &mut launcher, taps(&[Key::Enter, Key::ArrowLeft]), 1200.0);
+    assert_eq!(place(&v), ["Care", "Undo last apply"]);
+    assert!(v.said.contains("did not open"), "{}", v.said);
+    // going in is no open, so the next key still counts
+    press(&ctx, &mut v, &mut launcher, taps(&[Key::ArrowDown, Key::Enter, Key::ArrowLeft]), 1200.0);
+    assert_eq!(place(&v), ["Care", "Check health"]);
+    let ba = ["b", "a"].map(|c| egui::Event::Text(c.into())).to_vec();
+    // letters after a move open the box, and an arrow after them is the box's own
+    press(&ctx, &mut v, &mut launcher, [taps(&[Key::ArrowDown]), ba, taps(&[Key::ArrowRight])].concat(), 1200.0);
+    assert_eq!((place(&v), v.words.as_deref()), (vec!["Work", "Barn book"], Some("ba")));
+    std::fs::remove_dir_all(dir).unwrap();
+}
