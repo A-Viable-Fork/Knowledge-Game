@@ -83,7 +83,7 @@ for (const n of GLOBAL_STORES) {
   ok(hits.length === 0 && out.ok && out.result[0] === "undefined", `${n}: typeof ${out.ok ? out.result[0] : "(error " + out.error + ")"}, ${hits.length} stand-in touches`);
 }
 
-console.log("\n[3] the storage manager on the navigator is gone, on the object and on its prototype");
+console.log("\n[3] the storage manager on the navigator is gone, on the object and on its prototype (the navigator itself may be absent)");
 for (const n of NAVIGATOR_STORES) {
   const src = [
     "function extensionMain() {",
@@ -96,7 +96,7 @@ for (const n of NAVIGATOR_STORES) {
     "}",
   ].join("\n");
   const { out, hits } = await runPlanted(src);
-  ok(hits.length === 0 && out.ok && out.result[0] === "undefined" && out.result.indexOf("recovered") === -1, `navigator.${n}: ${JSON.stringify(out.ok ? out.result : out.error)}, ${hits.length} stand-in touches`);
+  ok(hits.length === 0 && out.ok && (out.result[0] === "undefined" || out.result[0] === "threw") && out.result.indexOf("recovered") === -1, `navigator.${n}: ${JSON.stringify(out.ok ? out.result : out.error)}, ${hits.length} stand-in touches`);
 }
 
 console.log("\n[4] deleting a denial uncovers no original, and globalThis or self lookups find nothing");
