@@ -1,7 +1,8 @@
 // Role: checks the map's command table and the actions list it reads from Research_OS (U6).
 // Contract: `cargo test -p atlas-core`; the actions list here is invented (named so) in the shape
 //   Research_OS's buttons.nix writes; the app's own actions reader is read as text to pin that it
-//   neither copies the list nor runs anything.
+//   neither copies the list nor runs anything. The search for a started program reads every source file as text, so it
+//   is a tripwire against a slip, not proof against someone who means to hide one.
 // Invariant: every command keeps one shortcut and one palette entry; an action is shown, never run.
 
 use atlas_core::commands::*;
@@ -60,6 +61,29 @@ fn a_list_in_another_shape_is_refused() {
     assert_eq!(parse_actions("[]").unwrap(), vec![]);
 }
 
+/// What gives away a started program: the module, however it is imported, or a call on a command. Leaving the app with
+/// `std::process::exit` and naming it by `std::process::id` start nothing.
+fn starts_a_program(text: &str) -> Option<&'static str> {
+    let text: String = text.split_whitespace().collect::<Vec<_>>().join("");
+    let text = text.replace("std::process::exit(", "").replace("std::process::id()", "").replace("post_process::", "");
+    ["process::", "std::process", "{process", ",process", ".status()", ".output()", "Command::new", "CommandExt", "libc::", "extern\"C\""].into_iter().find(|b| text.contains(b))
+}
+
+#[test]
+fn the_search_for_a_started_program_finds_the_ways_to_write_one() {
+    for planted in [
+        "use std::{process::Command as Cmd}; Cmd::new(\"true\").status()",
+        "std::process::Command::new(\"true\")",
+        "use std::{fs, process}; process::Command::new(\"true\").spawn()",
+        "use std :: process :: Command as C;",
+        "use std::{\n    fs,\n    process as p,\n};",
+        "fn f(mut c: X) { c.output() }",
+    ] {
+        assert!(starts_a_program(planted).is_some(), "{planted}");
+    }
+    assert_eq!(starts_a_program("std::process::exit(3); std::process::id(); use bevy::post_process::bloom::Bloom; commands.spawn(x)"), None);
+}
+
 #[test]
 fn the_app_reads_the_list_and_starts_no_process() {
     assert!(APP_ACTIONS.contains("ACTIONS_PATH"), "the app reads the list from Research_OS's path");
@@ -72,6 +96,23 @@ fn the_app_reads_the_list_and_starts_no_process() {
             assert!(!text.contains(banned), "{file} must not contain {banned:?}");
         }
     }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut read = 0;
+    for folder in ["src", "../atlas/src"] {
+        for file in std::fs::read_dir(root.join(folder)).unwrap().map(|f| f.unwrap().path()) {
+            assert!(file.is_file(), "{} is a folder this check does not look into", file.display());
+            if file.ends_with("machine_tests.rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).unwrap();
+            // a file's own tests come last and may start stand-ins
+            let shipped = text.split("#[cfg(test)]\nmod tests {").next().unwrap();
+            let found = starts_a_program(shipped);
+            assert!(found.is_none(), "{} must not contain {found:?}", file.display());
+            read += 1;
+        }
+    }
+    assert!(read > 20, "it found only {read} files");
     assert!(!APP_ACTIONS.contains("UnixStream") && !APP_LAUNCH.contains("UnixStream"), "the socket is opened in atlas-core's launch.rs alone");
     assert!(APP_LAUNCH.contains("open_window(socket, id)") && CORE_LAUNCH.contains("let line = run_line(id)"), "a run request is built by the checked run_line");
 }
