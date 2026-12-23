@@ -4,7 +4,7 @@
 //   `run_line(id)` asks to open one action's window. `parse_stars` keeps the four public fields, `parse_list` returns
 //   the ids the launcher allows; `parse_answer(text)` returns Ok(id) for an opened window or Err(why). Both refuse any
 //   other shape with a message. `ask(socket, line)` (Unix only) writes one line to the socket and reads the one-line
-//   answer, with timeouts, and is the only I/O here. `STATE_LINE` asks which way each task that is a switch stands;
+//   answer, with timeouts, and is the only I/O here. `open_window(socket, id)` asks for one window and words the outcome. `STATE_LINE` asks which way each task that is a switch stands;
 //   `parse_states` keeps them by id, with None where the launcher could not tell.
 // Invariant: a request carries an op and an id and nothing more; nothing here starts a process. The app asks the
 //   launcher, and the launcher's window shows its commands and keeps its prompts [ruling: operator, 2026-12-12].
@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub const LIST_LINE: &str = "{\"op\":\"list\"}\n";
+
+/// How the message begins when nothing was sent, since nobody listens.
+const NO_LAUNCHER: &str = "no launcher at";
 
 pub const STATE_LINE: &str = "{\"op\":\"state\"}\n";
 
@@ -128,12 +131,29 @@ pub fn ask(socket: &Path, line: &str) -> Result<String, String> {
     ask_for(socket, line, Duration::from_secs(3))
 }
 
+/// Ask for one window. Ok when the launcher says it opened; otherwise a whole sentence for the person, which says the
+/// window did not open only where that is known. Once the request is out, a missing or odd answer proves nothing.
+pub fn open_window(socket: &Path, id: &str) -> Result<(), String> {
+    let refused = |why: String| format!("Its window did not open: {why}");
+    let unsure = |why: String| format!("The launcher gave no clear answer, so its window may still open ({why}).");
+    let line = run_line(id).map_err(refused)?;
+    let text = ask(socket, &line).map_err(|e| if e.starts_with(NO_LAUNCHER) { refused(e) } else { unsure(e) })?;
+    let answer: RunAnswer = serde_json::from_str(text.trim()).map_err(|e| unsure(e.to_string()))?;
+    match (answer.ok, answer.id, answer.why) {
+        (true, Some(opened), None) if opened == id => Ok(()),
+        (false, None, Some(why)) if why.contains("already open") => Err("Its window is already open.".into()),
+        (false, None, Some(why)) if why.contains("may still open") => Err(unsure(why)),
+        (false, None, Some(why)) => Err(refused(why)),
+        _ => Err(unsure("it answered for something else".into())),
+    }
+}
+
 /// `ask`, waiting as long as it says: for a question asked on a thread, where a slow desktop's late answer still counts.
 #[cfg(unix)]
 pub fn ask_for(socket: &Path, line: &str, wait: Duration) -> Result<String, String> {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::os::unix::net::UnixStream;
-    let mut s = UnixStream::connect(socket).map_err(|e| format!("no launcher at {}: {e}", socket.display()))?;
+    let mut s = UnixStream::connect(socket).map_err(|e| format!("{NO_LAUNCHER} {}: {e}", socket.display()))?;
     s.set_read_timeout(Some(wait)).map_err(|e| e.to_string())?;
     s.set_write_timeout(Some(Duration::from_secs(3))).map_err(|e| e.to_string())?;
     s.write_all(line.as_bytes()).map_err(|e| e.to_string())?;

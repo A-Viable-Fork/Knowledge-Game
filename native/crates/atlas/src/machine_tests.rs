@@ -75,9 +75,9 @@ fn enter_asks_for_the_selected_star_once_and_keeps_the_refusal_visible() {
     frame(&ctx, &mut view, &mut launcher, Key::ArrowUp, 1200.0);
     assert!(view.said.contains("Enter opens it"));
     frame(&ctx, &mut view, &mut launcher, Key::Enter, 1200.0);
-    assert!(view.said.contains("its window is already open"));
+    assert!(view.said == "Its window is already open.");
     press(&ctx, &mut view, &mut launcher, vec![key(Key::Enter, true, false)], 1200.0); // held down
-    assert!(view.said.contains("its window is already open"));
+    assert!(view.said == "Its window is already open.");
     assert!(frame(&ctx, &mut view, &mut launcher, Key::Escape, 1200.0));
     launcher.refresh();
     assert_eq!(launcher.note.as_deref(), Some("offline"));

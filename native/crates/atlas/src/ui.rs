@@ -614,7 +614,7 @@ pub fn panels(
                         if launcher.can_open(&a.id) {
                             match launcher.open(&a.id) {
                                 Ok(_) => u.notices.push(format!("Opened {}; its window shows what it runs.", a.name)),
-                                Err(e) => u.notices.push(format!("{} did not open: {e}", a.name)),
+                                Err(e) => u.notices.push(format!("{}: {e}", a.name)),
                             }
                         } else {
                             u.notices.push(format!("{} runs from the Research OS menu; the launcher does not offer it here.", a.name));

@@ -153,3 +153,46 @@ fn a_switch_is_on_off_or_unknown_and_nothing_else() {
     }
     assert_eq!(parse_states(r#"{"ok":false,"why":"the op must be list or run"}"#).unwrap_err(), "the op must be list or run");
 }
+
+#[cfg(unix)]
+#[test]
+fn it_says_a_window_did_not_open_only_when_that_is_known() {
+    use atlas_core::launch::open_window;
+    use std::io::{BufRead, BufReader, Write};
+    let dir = std::env::temp_dir().join(format!("atlas-open-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let sock = dir.join("launcher.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+    // None hangs up after the request, as a launcher that is restarted would; the last one answers too late
+    let replies = [
+        Some(r#"{"ok":true,"id":"gate"}"#),
+        Some(r#"{"ok":false,"why":"gate is not on the allowlist"}"#),
+        Some(r#"{"ok":false,"why":"its window is already open"}"#),
+        Some(r#"{"ok":false,"why":"the desktop did not answer in time, so its window may still open"}"#),
+        Some(r#"{"ok":true,"id":"other"}"#),
+        Some("nonsense"),
+        None,
+        Some("late"),
+    ];
+    let server = std::thread::spawn(move || {
+        for reply in replies {
+            let (mut c, _) = listener.accept().unwrap();
+            BufReader::new(&c).read_line(&mut String::new()).unwrap();
+            match reply {
+                Some("late") => std::thread::sleep(std::time::Duration::from_secs(4)),
+                Some(text) => writeln!(c, "{text}").unwrap(),
+                None => {}
+            }
+        }
+    });
+    assert_eq!(open_window(&sock, "gate"), Ok(()));
+    assert_eq!(open_window(&sock, "gate").unwrap_err(), "Its window did not open: gate is not on the allowlist");
+    assert_eq!(open_window(&sock, "gate").unwrap_err(), "Its window is already open.");
+    for case in ["the desktop was silent", "another id", "nonsense", "hung up", "too late"] {
+        let said = open_window(&sock, "gate").unwrap_err();
+        assert!(said.contains("may still open") && !said.contains("did not open"), "{case}: {said}");
+    }
+    server.join().unwrap();
+    assert!(open_window(&dir.join("absent.sock"), "gate").unwrap_err().starts_with("Its window did not open: no launcher at"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

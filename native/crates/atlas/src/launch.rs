@@ -2,12 +2,12 @@
 //   on one of them asks the launcher to open that action's window.
 // Contract: `connect(path)` asks the socket `--launcher` names, or the launcher's own path under XDG_RUNTIME_DIR, for
 //   the allowlist, and returns a `Launcher` that is empty with a note when none answers. `can_open(id)` says whether
-//   Enter opens it; `open(id)` returns Ok(id) when the window opened, or the launcher's reason. `ask_states()` asks,
+//   Enter opens it; `open(id)` returns Ok when the window opened, or a sentence that says what is known. `ask_states()` asks,
 //   on a thread so the screen never waits, which way the switches stand; `waiting()` takes the answer into `states`.
 // Invariant: the app starts no process. It sends an id to the launcher, whose window shows its commands and keeps its
 //   prompts [ruling: operator, 2026-12-12]; an id the launcher did not list is never sent.
 
-use atlas_core::launch::{LIST_LINE, Listed, STATE_LINE, ask, ask_for, launcher_socket, parse_answer, parse_stars, parse_states, run_line};
+use atlas_core::launch::{LIST_LINE, Listed, STATE_LINE, ask, ask_for, launcher_socket, open_window, parse_stars, parse_states};
 use bevy::prelude::*;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -76,15 +76,10 @@ impl Launcher {
         self.socket.is_some() && self.stars.iter().any(|row| row.id == id)
     }
 
-    pub fn open(&self, id: &str) -> Result<String, String> {
-        let socket = self.socket.as_ref().ok_or("no launcher is running")?;
-        if !self.can_open(id) {
-            return Err(format!("{id} is not on the launcher's allowlist"));
+    pub fn open(&self, id: &str) -> Result<(), String> {
+        match &self.socket {
+            Some(socket) if self.can_open(id) => open_window(socket, id),
+            _ => Err(format!("Its window did not open: {id} is not on the launcher's allowlist.")),
         }
-        let opened = parse_answer(&ask(socket, &run_line(id)?)?)?;
-        if opened != id {
-            return Err("the launcher answered for another action".into());
-        }
-        Ok(opened)
     }
 }

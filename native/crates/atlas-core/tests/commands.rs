@@ -73,5 +73,5 @@ fn the_app_reads_the_list_and_starts_no_process() {
         }
     }
     assert!(!APP_ACTIONS.contains("UnixStream") && !APP_LAUNCH.contains("UnixStream"), "the socket is opened in atlas-core's launch.rs alone");
-    assert!(APP_LAUNCH.contains("run_line(id)"), "a run request is built by the checked run_line");
+    assert!(APP_LAUNCH.contains("open_window(socket, id)") && CORE_LAUNCH.contains("let line = run_line(id)"), "a run request is built by the checked run_line");
 }

@@ -186,7 +186,7 @@ impl Machine {
                     if let Some(id) = &star.action {
                         self.said = match launcher.open(id) {
                             Ok(_) => format!("{} opened in its own window.", star.name),
-                            Err(e) => format!("Its window did not open: {e}"),
+                            Err(e) => e,
                         };
                     } else if star.id == ARRANGE {
                         sky.arranging = true;
