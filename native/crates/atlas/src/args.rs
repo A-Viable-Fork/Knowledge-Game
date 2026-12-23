@@ -31,7 +31,7 @@ pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-mo
   --title TEXT        what home calls this computer (default: This computer)
   --software          let home run where only software can draw, which is slow
   --palette           start with the command palette open (P opens and closes it)
-  --screenshot OUT    render one settled frame to OUT and exit
+  --screenshot OUT    render one settled frame to OUT and exit (with 1 when OUT cannot be written)
   --zoom K            camera zoom in screen pixels per world unit (with --screenshot)
   --size WxH          window size in logical pixels (default 1600x900)
   --sweep OUT.csv     text spike: sweep the zoom across all levels, log atlas memory and

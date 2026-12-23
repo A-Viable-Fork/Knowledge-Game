@@ -81,7 +81,7 @@ fn measures() -> Fonts {
     }
 }
 
-fn main() {
+fn main() -> AppExit {
     let args = match Args::parse(std::env::args()) {
         Ok(a) => a,
         Err(m) => {
@@ -96,6 +96,13 @@ fn main() {
     }
     let (w, h) = args.size.unwrap_or((1600, 900));
     let vp = Viewport::new(w as f32, h as f32);
+
+    if let Some(d) = &args.kernels
+        && let Err(e) = std::fs::read_dir(d)
+    {
+        eprintln!("atlas: the --kernels folder {} cannot be read: {e}", d.display());
+        std::process::exit(2);
+    }
 
     let fonts = measures();
     let mut atlas = Atlas::default();
@@ -262,7 +269,7 @@ fn main() {
     if let Some(c) = capture {
         app.insert_resource(c).add_systems(Update, capture::run_capture.after(scene::draw_edges));
     }
-    app.run();
+    app.run()
 }
 
 fn load_fonts(mut set: ResMut<FontSet>, mut fonts: ResMut<Assets<Font>>) {

@@ -1,4 +1,5 @@
-// Role: run the real program where there is no display and see it say so, with its own exit code.
+// Role: run the real program where it cannot start (no display, no such --kernels folder) and see it say so, with
+//   its own exit code.
 
 use std::io::{Read, Write};
 use std::os::unix::net::UnixListener;
@@ -34,4 +35,12 @@ fn home_without_a_display_says_so() {
     assert_eq!(run.status.code(), Some(6), "{said}");
     assert!(said.contains("atlas: no display to open a window on"), "{said}");
     assert!(!said.contains("panicked"), "{said}");
+}
+
+#[test]
+fn a_kernels_folder_that_is_not_there_is_refused() {
+    let run = Command::new(env!("CARGO_BIN_EXE_atlas")).args(["--kernels", "/invented/no-such-folder"]).output().unwrap();
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(run.status.code(), Some(2), "{said}");
+    assert!(said.contains("atlas: the --kernels folder /invented/no-such-folder cannot be read"), "{said}");
 }

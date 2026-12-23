@@ -2,14 +2,15 @@
 //   the text spike, sweeping the zoom across every level and back while logging font atlas memory,
 //   frame time and text relayouts per frame, saving sample frames, then exiting.
 // Contract: writes only the paths given on the command line (sweep frames go beside the CSV).
-// Invariant: the app exits after the run, success or failure, so it can run headless in CI.
+// Invariant: the app exits after the run, so it can run headless in CI: with 1 and a sentence when a
+//   picture was not taken or not written, otherwise with 0.
 
 use crate::scene::{RunSamples, Spawned, TextStats};
 use crate::state::*;
 use atlas_core::layout::SZ;
 use atlas_core::zoom;
 use bevy::prelude::*;
-use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
+use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::text::FontAtlasSet;
 use std::io::Write;
 use std::path::PathBuf;
@@ -36,8 +37,12 @@ pub struct Capture {
     pub exit_in: Option<u32>,
 }
 
+/// Pictures taken so far, and why the first one that was not written failed.
 #[derive(Resource, Default)]
-pub struct Shots(pub u32);
+pub struct Shots {
+    pub taken: u32,
+    pub failed: Option<String>,
+}
 
 #[derive(Resource, Default)]
 pub struct FrameClock {
@@ -89,11 +94,19 @@ pub fn sweep_plan() -> Vec<Step> {
     v
 }
 
+/// Bevy's own `save_to_disk` only logs a picture it could not write, so this saves it and keeps the reason.
 fn shoot(commands: &mut Commands, path: PathBuf) {
-    commands
-        .spawn(Screenshot::primary_window())
-        .observe(save_to_disk(path))
-        .observe(|_: On<ScreenshotCaptured>, mut shots: ResMut<Shots>| shots.0 += 1);
+    commands.spawn(Screenshot::primary_window()).observe(move |shot: On<ScreenshotCaptured>, mut shots: ResMut<Shots>| {
+        let saved = match shot.image.clone().try_into_dynamic() {
+            // without the alpha channel, which carries brightness when HDR is on
+            Ok(picture) => picture.to_rgb8().save(&path).map_err(|e| e.to_string()),
+            Err(e) => Err(e.to_string()),
+        };
+        if let Err(e) = saved {
+            shots.failed.get_or_insert(format!("the picture could not be written to {}: {e}", path.display()));
+        }
+        shots.taken += 1;
+    });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -114,6 +127,11 @@ pub fn run_capture(
     samples: Res<RunSamples>,
 ) {
     cap.frame += 1;
+    if let Some(why) = &shots.failed {
+        eprintln!("atlas: {why}");
+        exit.write(AppExit::from_code(1));
+        return;
+    }
     if let Some(n) = cap.exit_in {
         if n == 0 {
             exit.write(AppExit::Success);
@@ -133,10 +151,10 @@ pub fn run_capture(
             if pending == 0 && settled {
                 shoot(&mut commands, path.clone());
                 pend = 1;
-            } else if pending == 1 && shots.0 >= 1 {
+            } else if pending == 1 && shots.taken >= 1 {
                 exit_in = Some(3);
             } else if frame > 2000 {
-                error!("screenshot was not captured; exiting");
+                eprintln!("atlas: no picture was taken: the view never came to rest");
                 exit.write(AppExit::error());
             }
         }
@@ -199,7 +217,7 @@ pub fn run_capture(
                         let p = csv.with_file_name(format!("sweep-level{l}.png"));
                         shoot(&mut commands, p);
                         pend = 1;
-                    } else if shots.0 > l as u32 {
+                    } else if shots.taken > l as u32 {
                         pend = 0;
                         step += 1;
                     }

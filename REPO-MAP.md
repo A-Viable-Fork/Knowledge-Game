@@ -681,7 +681,7 @@
 | `native/crates/atlas/src/start.rs` | Says in one sentence why the window cannot open, no display or no graphics driver, each with its own exit code. |
 | `native/crates/atlas/src/state.rs` | The app's shared resources (the loaded atlas, camera, flight, mode, focus, fonts), with the core's camera arithmetic (`atlas_core::camera`) wrapped for Bevy's screen vectors. |
 | `native/crates/atlas/src/ui.rs` | The flat panels drawn with egui: title and mode switch, per-galaxy lenses, the zoom level ladder, the claim card, and the load report (rejected kernels and format warnings). |
-| `native/crates/atlas/tests/start.rs` | Runs the real program where there is no display and sees it say so. |
+| `native/crates/atlas/tests/start.rs` | Runs the real program where it cannot start (no display, no such --kernels folder) and sees it say so. |
 | `native/docs/screenshots/1-overview.jpg` | A screenshot of the native Atlas app. |
 | `native/docs/screenshots/2-parts-summary.jpg` | A screenshot of the native Atlas app. |
 | `native/docs/screenshots/3-claims-nesting.jpg` | A screenshot of the native Atlas app. |
