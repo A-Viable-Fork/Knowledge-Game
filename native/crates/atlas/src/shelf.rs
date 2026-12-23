@@ -3,7 +3,8 @@
 //   means the same with a note. `arrangement()` reads `--arrangement`, or the person's own file; `save` writes it
 //   whole or not at all and returns the reason when it cannot.
 // Invariant: these are the only files the first screen touches, and the arrangement is the only one it writes. An
-//   arrangement that could not be read is set aside beside it, never written over. Neither file can hold the screen:
+//   arrangement that could not be read is set aside beside it under a name of its own, never written over; where it
+//   cannot be set aside, nothing is saved. Neither file can hold the screen:
 //   only an ordinary file of at most LIMIT bytes is read, and opening one never waits.
 
 use atlas_core::home::{Arrangement, Levels, parse_arrangement, parse_levels};
@@ -38,6 +39,23 @@ pub struct Shelf {
     pub arrangement: Option<PathBuf>,
 }
 
+/// The file's arrangement; None when there is no file, or why it cannot be used.
+fn arranged(path: &Path) -> Result<Option<Arrangement>, String> {
+    match read(path) {
+        Ok(text) => parse_arrangement(&text).map(Some),
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Move an unusable file beside itself. Every damaged file keeps its own name, so a second never replaces the first.
+fn set_aside(path: &Path) -> std::io::Result<PathBuf> {
+    let free = |p: &PathBuf| std::fs::symlink_metadata(p).is_err_and(|e| e.kind() == ErrorKind::NotFound);
+    let names = std::iter::once("unreadable.json".to_string()).chain((2..1000).map(|n| format!("unreadable-{n}.json")));
+    let aside = names.map(|n| path.with_extension(n)).find(free).ok_or_else(|| Error::other("there are too many beside it already"))?;
+    std::fs::rename(path, &aside).map(|()| aside)
+}
+
 impl Shelf {
     /// What the flags name, else where Research_OS writes the levels and the person's own configuration folder.
     pub fn new(levels: Option<PathBuf>, arrangement: Option<PathBuf>) -> Shelf {
@@ -60,21 +78,23 @@ impl Shelf {
 
     pub fn arrangement(&self) -> (Arrangement, Option<String>) {
         let Some(path) = &self.arrangement else { return Default::default() };
-        let why = match read(path) {
-            Ok(text) => match parse_arrangement(&text) {
-                Ok(a) => return (a, None),
-                Err(e) => e,
-            },
-            Err(e) if e.kind() == ErrorKind::NotFound => return Default::default(),
-            Err(e) => e.to_string(),
+        let why = match arranged(path) {
+            Ok(a) => return (a.unwrap_or_default(), None),
+            Err(why) => why,
         };
-        let aside = path.with_extension("unreadable.json");
-        let kept = std::fs::rename(path, &aside).map(|()| format!("It is kept as {}.", aside.display())).unwrap_or_default();
+        let kept = match set_aside(path) {
+            Ok(aside) => format!("It is kept as {}.", aside.display()),
+            Err(e) => format!("It could not be moved aside ({e}), so changes here are not saved."),
+        };
         (Arrangement::default(), Some(format!("Your arrangement could not be used ({why}), so this is how it came. {kept}")))
     }
 
     pub fn save(&self, arrangement: &Arrangement) -> Result<(), String> {
         let Some(path) = &self.arrangement else { return Ok(()) };
+        // it may have been damaged since it was read, or have stayed where it was because it could not be moved
+        if let Err(why) = arranged(path) {
+            set_aside(path).map_err(|e| format!("Your arrangement was not saved: {} cannot be used ({why}) or moved aside ({e}).", path.display()))?;
+        }
         let write = || -> std::io::Result<()> {
             // through a link, so a person who keeps this file elsewhere keeps it there
             let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
@@ -115,11 +135,35 @@ mod tests {
         let (a, note) = shelf.arrangement();
         assert!(a == Arrangement::default() && note.unwrap().contains("unreadable.json"));
         assert_eq!(std::fs::read_to_string(dir.join("deep/starfield.unreadable.json")).unwrap(), "half a fi");
+        // a second one, damaged while the screen is open, is kept as well, and so is the first
+        std::fs::write(dir.join("deep/starfield.json"), "another half").unwrap();
+        shelf.save(&mine).unwrap();
+        assert_eq!(shelf.arrangement(), (mine.clone(), None));
+        assert_eq!(std::fs::read_to_string(dir.join("deep/starfield.unreadable.json")).unwrap(), "half a fi");
+        assert_eq!(std::fs::read_to_string(dir.join("deep/starfield.unreadable-2.json")).unwrap(), "another half");
         std::fs::write(dir.join("levels.json"), "{}").unwrap();
         assert!(shelf.levels().1.unwrap().contains("in one row"));
         // a place that cannot be written says so
         let blocked = Shelf { arrangement: Some(dir.join("levels.json/x.json")), levels: None };
         assert!(blocked.save(&mine).unwrap_err().contains("could not be saved"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_arrangement_that_cannot_be_set_aside_is_left_alone() {
+        let dir = std::env::temp_dir().join(format!("atlas-shelf-stuck-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mine = dir.join("starfield.json");
+        std::fs::write(&mine, "half").unwrap();
+        // every name it could take is taken, which stands in for a folder that refuses the move
+        for n in std::iter::once(String::new()).chain((2..1000).map(|n| format!("-{n}"))) {
+            std::fs::write(dir.join(format!("starfield.unreadable{n}.json")), "earlier").unwrap();
+        }
+        let shelf = Shelf { levels: None, arrangement: Some(mine.clone()) };
+        assert!(shelf.arrangement().1.unwrap().contains("not saved"));
+        assert!(shelf.save(&Arrangement::default()).unwrap_err().contains("not saved"));
+        assert_eq!(std::fs::read_to_string(&mine).unwrap(), "half");
+        assert_eq!(std::fs::read_to_string(dir.join("starfield.unreadable.json")).unwrap(), "earlier");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
