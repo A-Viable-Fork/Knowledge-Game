@@ -75,7 +75,7 @@ pub enum Colours {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+// a field from a later version is passed over, so going back a version keeps the rest
 pub struct Arrangement {
     schema: String,
     #[serde(default)]

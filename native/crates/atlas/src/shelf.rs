@@ -3,13 +3,34 @@
 //   means the same with a note. `arrangement()` reads `--arrangement`, or the person's own file; `save` writes it
 //   whole or not at all and returns the reason when it cannot.
 // Invariant: these are the only files the first screen touches, and the arrangement is the only one it writes. An
-//   arrangement that could not be read is set aside beside it, never written over.
+//   arrangement that could not be read is set aside beside it, never written over. Neither file can hold the screen:
+//   only an ordinary file of at most LIMIT bytes is read, and opening one never waits.
 
 use atlas_core::home::{Arrangement, Levels, parse_arrangement, parse_levels};
-use std::io::{ErrorKind, Write};
+use std::io::{Error, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
 const LEVELS_PATH: &str = "/etc/research-os/levels.json";
+/// Far more than either file needs: a thousand stars take under a tenth of it.
+const LIMIT: u64 = 1 << 20;
+
+/// A small ordinary file's text. A pipe would wait for a writer and a device may never end, so both are refused.
+fn read(path: &Path) -> std::io::Result<String> {
+    let mut options = std::fs::File::options();
+    options.read(true);
+    #[cfg(target_os = "linux")]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, 0o4000); // O_NONBLOCK, so a pipe opens at once
+    let file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(Error::other("it is not an ordinary file"));
+    }
+    let mut text = String::new();
+    // the size is counted while reading, since some files report none
+    if file.take(LIMIT + 1).read_to_string(&mut text)? as u64 > LIMIT {
+        return Err(Error::other("it is too large"));
+    }
+    Ok(text)
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct Shelf {
@@ -27,7 +48,7 @@ impl Shelf {
 
     pub fn levels(&self) -> (Option<Levels>, Option<String>) {
         let Some(path) = &self.levels else { return (None, None) };
-        match std::fs::read_to_string(path) {
+        match read(path) {
             Ok(text) => match parse_levels(&text) {
                 Ok(l) => (Some(l), None),
                 Err(e) => (None, Some(format!("Every star is in one row, because {} could not be used: {e}", path.display()))),
@@ -39,7 +60,7 @@ impl Shelf {
 
     pub fn arrangement(&self) -> (Arrangement, Option<String>) {
         let Some(path) = &self.arrangement else { return Default::default() };
-        let why = match std::fs::read_to_string(path) {
+        let why = match read(path) {
             Ok(text) => match parse_arrangement(&text) {
                 Ok(a) => return (a, None),
                 Err(e) => e,
@@ -99,6 +120,34 @@ mod tests {
         // a place that cannot be written says so
         let blocked = Shelf { arrangement: Some(dir.join("levels.json/x.json")), levels: None };
         assert!(blocked.save(&mine).unwrap_err().contains("could not be saved"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_a_device_or_a_huge_file_never_holds_the_screen() {
+        let dir = std::env::temp_dir().join(format!("atlas-shelf-odd-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (mine, pipe) = (dir.join("starfield.json"), dir.join("pipe"));
+        assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        std::fs::write(dir.join("huge"), " ".repeat(LIMIT as usize + 1)).unwrap();
+        let (told, heard) = std::sync::mpsc::channel();
+        let odd = [pipe, "/dev/zero".into(), dir.join("huge"), dir.clone()];
+        // on a thread of its own, so waiting forever fails the test instead of stopping it
+        std::thread::spawn(move || {
+            for target in odd {
+                std::os::unix::fs::symlink(&target, &mine).unwrap();
+                let shelf = Shelf { levels: Some(target.clone()), arrangement: Some(mine.clone()) };
+                let (levels, arrangement) = (shelf.levels(), shelf.arrangement());
+                told.send((target, levels, arrangement, shelf.save(&Arrangement::default()), std::fs::remove_file(&mine).is_ok())).unwrap();
+            }
+        });
+        for _ in 0..4 {
+            let (target, levels, (a, note), saved, removed) = heard.recv_timeout(std::time::Duration::from_secs(20)).expect("it waited");
+            assert!(levels.0.is_none() && levels.1.unwrap().contains("in one row"), "{target:?}");
+            assert!(a == Arrangement::default() && note.unwrap().contains("It is kept as"), "{target:?}");
+            assert!(saved.is_ok() && removed, "{target:?}: a new arrangement can be saved after it");
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

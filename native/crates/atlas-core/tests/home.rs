@@ -161,8 +161,12 @@ fn other_shapes_are_refused() {
         r#"{"schema":"levels/1","areas":[{"id":"a","items":[{"id":"b","items":[{"id":"c","items":[{"id":"d","action":"y"}]}]}]}]}"#] {
         assert!(parse_levels(bad).is_err(), "{bad}");
     }
-    for bad in ["", "{}", r#"{"schema":"arrangement/1","run":["x"]}"#, r#"{"schema":"arrangement/2"}"#] {
+    for bad in ["", "{}", r#"{"schema":"arrangement/2"}"#] {
         assert!(parse_arrangement(bad).is_err(), "{bad}");
     }
     assert_eq!(parse_arrangement(r#"{"schema":"arrangement/1","text":9}"#).unwrap().text, 2);
+    let run = parse_arrangement(r#"{"schema":"arrangement/1","run":["x"]}"#).unwrap();
+    assert_eq!(run, parse_arrangement(r#"{"schema":"arrangement/1"}"#).unwrap(), "there is no field that adds something to open");
+    let later = parse_arrangement(r#"{"schema":"arrangement/1","favourites":["barn"],"from_later":[1]}"#).unwrap();
+    assert_eq!(later.favourites, ["barn"], "an older version keeps what it knows of a later one's file");
 }
