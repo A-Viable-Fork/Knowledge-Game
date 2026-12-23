@@ -142,3 +142,14 @@ fn the_socket_reads_a_full_list_and_rejects_truncated_answers() {
     server.join().unwrap();
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn a_switch_is_on_off_or_unknown_and_nothing_else() {
+    use atlas_core::launch::parse_states;
+    let states = parse_states(r#"{"ok":true,"states":{"a":"on","b":"off","c":null}}"#).unwrap();
+    assert_eq!((states["a"], states["b"], states["c"]), (Some(true), Some(false), None));
+    for bad in [r#"{"ok":true,"states":{"a":"maybe"}}"#, r#"{"ok":true}"#, r#"{"ok":true,"states":{},"run":"x"}"#, "on"] {
+        assert!(parse_states(bad).is_err(), "{bad}");
+    }
+    assert_eq!(parse_states(r#"{"ok":false,"why":"the op must be list or run"}"#).unwrap_err(), "the op must be list or run");
+}

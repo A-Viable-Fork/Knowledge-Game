@@ -66,6 +66,8 @@ fn the_app_reads_the_list_and_starts_no_process() {
     let galaxy = include_str!("../../atlas/src/machine.rs");
     assert!(!galaxy.contains("UnixStream") && !galaxy.contains("actions.json") && !galaxy.contains("crate::actions"));
     for (file, text) in [("atlas/src/machine.rs", galaxy), ("atlas/src/actions.rs", APP_ACTIONS), ("atlas/src/launch.rs", APP_LAUNCH), ("atlas-core/src/launch.rs", CORE_LAUNCH)] {
+        // a thread, written out in full, is no process; every other spawn is refused
+        let text = text.replace("std::thread::spawn(", "");
         for banned in ["std::process", "Command::new", "spawn(", "ros-", ".desktop"] {
             assert!(!text.contains(banned), "{file} must not contain {banned:?}");
         }

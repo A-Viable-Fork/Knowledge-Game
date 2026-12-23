@@ -4,15 +4,19 @@
 //   `run_line(id)` asks to open one action's window. `parse_stars` keeps the four public fields, `parse_list` returns
 //   the ids the launcher allows; `parse_answer(text)` returns Ok(id) for an opened window or Err(why). Both refuse any
 //   other shape with a message. `ask(socket, line)` (Unix only) writes one line to the socket and reads the one-line
-//   answer, with timeouts, and is the only I/O here.
+//   answer, with timeouts, and is the only I/O here. `STATE_LINE` asks which way each task that is a switch stands;
+//   `parse_states` keeps them by id, with None where the launcher could not tell.
 // Invariant: a request carries an op and an id and nothing more; nothing here starts a process. The app asks the
 //   launcher, and the launcher's window shows its commands and keeps its prompts [ruling: operator, 2026-12-12].
 
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub const LIST_LINE: &str = "{\"op\":\"list\"}\n";
+
+pub const STATE_LINE: &str = "{\"op\":\"state\"}\n";
 
 pub fn launcher_socket(runtime_dir: &Path) -> PathBuf {
     runtime_dir.join("research-os").join("launcher.sock")
@@ -71,6 +75,31 @@ pub fn parse_stars(text: &str) -> Result<Vec<Listed>, String> {
             }
             Ok(list)
         }
+        (false, None, Some(why)) => Err(why),
+        _ => Err("the launcher answered in another shape".into()),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StateAnswer {
+    ok: bool,
+    states: Option<HashMap<String, Option<Stands>>>,
+    why: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Stands {
+    On,
+    Off,
+}
+
+pub fn parse_states(text: &str) -> Result<HashMap<String, Option<bool>>, String> {
+    let a: StateAnswer = serde_json::from_str(text.trim())
+        .map_err(|e| format!("the launcher answered in another shape: {e}"))?;
+    match (a.ok, a.states, a.why) {
+        (true, Some(states), None) => Ok(states.into_iter().map(|(id, s)| (id, s.map(|s| matches!(s, Stands::On)))).collect()),
         (false, None, Some(why)) => Err(why),
         _ => Err("the launcher answered in another shape".into()),
     }

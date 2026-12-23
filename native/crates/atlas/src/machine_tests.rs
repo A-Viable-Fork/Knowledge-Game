@@ -39,7 +39,7 @@ fn enter_asks_for_the_selected_star_once_and_keeps_the_refusal_visible() {
     let path = std::env::temp_dir().join(format!("atlas-machine-{}.sock", std::process::id()));
     let listener = UnixListener::bind(&path).unwrap();
     let server = std::thread::spawn(move || {
-        for (request, reply) in [
+        let mut replies = [
             (
                 r#"{"op":"list"}"#,
                 r#"{"ok":true,"actions":[{"id":"one","name":"First","about":"A","sudo":false},{"id":"two","name":"Second","about":"B","sudo":true}]}"#,
@@ -49,10 +49,18 @@ fn enter_asks_for_the_selected_star_once_and_keeps_the_refusal_visible() {
                 r#"{"ok":false,"why":"its window is already open"}"#,
             ),
             (r#"{"op":"list"}"#, r#"{"ok":false,"why":"offline"}"#),
-        ] {
+        ]
+        .into_iter();
+        while replies.len() > 0 {
             let (mut client, _) = listener.accept().unwrap();
             let mut line = String::new();
             BufReader::new(&client).read_line(&mut line).unwrap();
+            // asked on a thread of its own, so at any point; this launcher is too old to know
+            if line.contains("state") {
+                writeln!(client, "{}", r#"{"ok":false,"why":"the op must be list or run"}"#).unwrap();
+                continue;
+            }
+            let (request, reply) = replies.next().unwrap();
             assert_eq!(line, format!("{request}\n"));
             writeln!(client, "{reply}").unwrap();
         }
@@ -225,4 +233,60 @@ fn home_offers_no_way_back_and_refuses_flags_that_need_a_map() {
     for flags in [&["--title", "x"][..], &["--software"], &["--machine", "--software"]] {
         assert!(parse(flags).unwrap_err().contains("belong to --home"), "{flags:?}");
     }
+}
+
+/// Every word on the screen, one frame at `time`.
+fn words_at(ctx: &egui::Context, view: &mut Machine, launcher: &mut Launcher, time: f64, events: Vec<egui::Event>) -> Vec<String> {
+    let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 720.0))), events, time: Some(time), ..Default::default() };
+    let themes = atlas_theme::Registry::builtin();
+    let mut out = ctx.run_ui(input, |ui| {
+        view.show(ui.ctx(), themes.default_theme(), launcher);
+    });
+    out.textures_delta.clear();
+    out.shapes.iter().filter_map(|s| if let egui::Shape::Text(t) = &s.shape { Some(t.galley.text().to_string()) } else { None }).collect()
+}
+
+#[test]
+fn a_switch_says_which_way_it_stands_and_is_asked_only_while_someone_is_here() {
+    let path = std::env::temp_dir().join(format!("atlas-switch-{}.sock", std::process::id()));
+    let listener = UnixListener::bind(&path).unwrap();
+    let (tell, asked) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut states = ["\"off\"", "\"on\"", "null", "\"on\"", "7"].into_iter();
+        while let Ok((mut client, _)) = listener.accept() {
+            let mut line = String::new();
+            BufReader::new(&client).read_line(&mut line).unwrap();
+            if line.contains("list") {
+                writeln!(client, "{}", r#"{"ok":true,"actions":[{"id":"snap","name":"Snapping","about":"A","sudo":false},{"id":"two","name":"Second","about":"B","sudo":false}]}"#).unwrap();
+            } else {
+                assert_eq!(line, "{\"op\":\"state\"}\n");
+                writeln!(client, "{{\"ok\":true,\"states\":{{\"snap\":{}}}}}", states.next().unwrap()).unwrap();
+                tell.send(()).unwrap();
+            }
+        }
+    });
+    let ctx = egui::Context::default();
+    let mut launcher = connect(Some(&path));
+    let mut view = Machine::default();
+    let touch = || vec![egui::Event::PointerMoved(pos2(5.0, 5.0))];
+    let settle = |launcher: &mut Launcher| {
+        while launcher.waiting() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    };
+    let mut time = 0.0;
+    for want in [Some("off"), Some("on"), None, Some("on"), None] {
+        words_at(&ctx, &mut view, &mut launcher, time, touch());
+        asked.recv_timeout(std::time::Duration::from_secs(10)).expect("it asks");
+        settle(&mut launcher);
+        let words = words_at(&ctx, &mut view, &mut launcher, time + 1.0, vec![]);
+        assert!(words.iter().any(|w| w == "Snapping"), "{words:?}");
+        let said: Vec<&str> = words.iter().map(String::as_str).filter(|w| ["on", "off"].contains(w)).collect();
+        assert_eq!(said, want.into_iter().collect::<Vec<_>>());
+        time += WATCH;
+    }
+    // nobody has touched it for over a minute, so it rests
+    words_at(&ctx, &mut view, &mut launcher, time + 100.0, vec![]);
+    assert!(!launcher.waiting() && asked.try_recv().is_err());
+    std::fs::remove_file(&path).unwrap();
 }

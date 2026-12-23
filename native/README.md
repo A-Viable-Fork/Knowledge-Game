@@ -190,7 +190,8 @@ it holds others. Esc goes out too, and at the top returns to the map. At home, t
 wheel zooms, a click selects, and a second click goes in.
 
 Only the selected id goes to the launcher. What opens has its own window; enter any password only there. A refusal
-appears under the star's description. **Refresh** (F5) reads the launcher's list again.
+appears under the star's description. A star that is a switch says on or off under its name, as the launcher last
+found it, and neither when it cannot tell. **Refresh** (F5) reads the launcher's list again.
 
 Which area a star sits in comes from `/etc/research-os/levels.json` (`--levels`), which Research_OS writes: `{"schema":
 "levels/1", "areas": [...], "covered": [...]}`, where a place has an `id`, a `name`, an `about`, and either the `action`

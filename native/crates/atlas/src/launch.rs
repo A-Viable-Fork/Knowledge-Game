@@ -2,13 +2,19 @@
 //   on one of them asks the launcher to open that action's window.
 // Contract: `connect(path)` asks the socket `--launcher` names, or the launcher's own path under XDG_RUNTIME_DIR, for
 //   the allowlist, and returns a `Launcher` that is empty with a note when none answers. `can_open(id)` says whether
-//   Enter opens it; `open(id)` returns Ok(id) when the window opened, or the launcher's reason.
+//   Enter opens it; `open(id)` returns Ok(id) when the window opened, or the launcher's reason. `ask_states()` asks,
+//   on a thread so the screen never waits, which way the switches stand; `waiting()` takes the answer into `states`.
 // Invariant: the app starts no process. It sends an id to the launcher, whose window shows its commands and keeps its
 //   prompts [ruling: operator, 2026-12-12]; an id the launcher did not list is never sent.
 
-use atlas_core::launch::{LIST_LINE, Listed, ask, launcher_socket, parse_answer, parse_stars, run_line};
+use atlas_core::launch::{LIST_LINE, Listed, STATE_LINE, ask, launcher_socket, parse_answer, parse_stars, parse_states, run_line};
 use bevy::prelude::*;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+
+type States = HashMap<String, Option<bool>>;
 
 #[derive(Resource, Default)]
 pub struct Launcher {
@@ -16,6 +22,9 @@ pub struct Launcher {
     pub stars: Vec<Listed>,
     /// why nothing opens from the palette, shown there
     pub note: Option<String>,
+    /// which way each switch stands, by id; None where nobody could tell
+    pub states: States,
+    asked: Option<Mutex<Receiver<Result<States, String>>>>,
 }
 
 pub fn connect(path: Option<&Path>) -> Launcher {
@@ -39,6 +48,25 @@ impl Launcher {
             }
             Err(e) => self.note = Some(e),
         }
+    }
+
+    pub fn ask_states(&mut self) {
+        let Some(socket) = self.socket.clone().filter(|_| self.asked.is_none()) else { return };
+        let (tell, hear) = channel();
+        std::thread::spawn(move || tell.send(ask(&socket, STATE_LINE).and_then(|t| parse_states(&t))));
+        self.asked = Some(Mutex::new(hear));
+    }
+
+    /// True while a question is out. A failed answer leaves every switch unknown, never as it last was.
+    pub fn waiting(&mut self) -> bool {
+        let Some(asked) = &mut self.asked else { return false };
+        match asked.get_mut().map_err(|_| TryRecvError::Disconnected).and_then(|hear| hear.try_recv()) {
+            Err(TryRecvError::Empty) => return true,
+            Ok(Ok(states)) => self.states = states,
+            _ => self.states.values_mut().for_each(|s| *s = None),
+        }
+        self.asked = None;
+        false
     }
 
     pub fn can_open(&self, id: &str) -> bool {

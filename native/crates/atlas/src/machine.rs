@@ -2,7 +2,7 @@
 //   Where each star sits and what arranging does is atlas_core::home; its two files are shelf.rs.
 // Contract: left and right move along a level, up zooms in, down and Esc zoom out, Enter opens. Up never opens
 //   anything. At home, typing finds a star. Arrange moves, hides and marks stars and changes how the screen looks.
-//   Refresh (F5) reads the launcher's list again. Esc at the top returns to the map, except at home, where there is none.
+//   A star that is a switch says on or off, as the launcher last found it. Refresh (F5) reads the launcher's list again. Esc at the top returns to the map, except at home, where there is none.
 // Invariant: a star opens only what the launcher listed, asked for by id; the window it opens owns every prompt, and
 //   a star whose task asks for a password always says so.
 
@@ -15,6 +15,8 @@ use bevy_egui::egui::{self, Align, Align2, Color32, FontId, Key, Painter, Pos2, 
 use std::f32::consts::TAU;
 
 const ZOOM_TIME: f64 = 0.32;
+/// Seconds between questions about a switch on the screen.
+const WATCH: f64 = 3.0;
 const END: &str = "That is the end of this level.";
 
 #[derive(Default)]
@@ -33,6 +35,9 @@ pub struct Machine {
     point: Vec2,
     zoom: Option<Zoom>,
     wheel_at: f64,
+    /// when the switches were last asked about, and when a person last did anything
+    watched: Option<f64>,
+    touched: f64,
     /// nothing lies behind this screen, so there is no way back to offer
     home: bool,
     /// what home is called; the menu entry that opened it carries the same words
@@ -221,6 +226,7 @@ impl Machine {
             Do::Refresh => {
                 launcher.refresh();
                 self.read(launcher);
+                self.watched = None;
                 return false;
             }
         }
@@ -252,6 +258,7 @@ impl Machine {
         if self.sky.is_none() {
             self.read(launcher);
         }
+        self.watch(ctx, launcher);
         let box_id = egui::Id::new("machine-find");
         let mut todo = if ctx.current_pass_index() == 0 { self.keys(ctx) } else { None };
         // A focused button owns Enter; an arrow returns it to the stars.
@@ -279,6 +286,24 @@ impl Machine {
                 self.act(what, launcher)
             }
             _ => false,
+        }
+    }
+
+    /// Keep the switches on this level true while someone is here: ask at the start, then every few seconds for a
+    /// minute after any input, which covers the window a star opened. Left alone, the screen asks nothing.
+    fn watch(&mut self, ctx: &egui::Context, launcher: &mut Launcher) {
+        let (now, touched) = ctx.input(|i| (i.time, !i.events.is_empty()));
+        if touched {
+            self.touched = now;
+        }
+        if launcher.waiting() {
+            ctx.request_repaint();
+            return;
+        }
+        let shown = self.sky.as_ref().is_some_and(|sky| sky.level().iter().any(|&i| sky.stars[i].action.as_ref().is_some_and(|id| launcher.states.contains_key(id))));
+        if self.watched.is_none_or(|then| shown && now - then >= WATCH && now - self.touched < 60.0) {
+            self.watched = Some(now);
+            launcher.ask_states();
         }
     }
 
@@ -407,7 +432,7 @@ impl Machine {
         egui::ScrollArea::vertical().scroll_source(egui::scroll_area::ScrollSource { mouse_wheel: false, ..Default::default() }).show(&mut content, |ui| {
             let area = Rect::from_min_size(ui.cursor().min, vec2(body.width(), height));
             ui.allocate_rect(area, egui::Sense::hover());
-            if let Some(t) = self.stars(ui, area, &look) {
+            if let Some(t) = self.stars(ui, area, &look, launcher) {
                 todo = Some(t);
             }
             let top = ui.cursor().top();
@@ -428,7 +453,7 @@ impl Machine {
     }
 
     /// One level: a row of stars from left to right, so an arrow always goes the way it points.
-    fn stars(&mut self, ui: &mut Ui, area: Rect, look: &Look) -> Option<Do> {
+    fn stars(&mut self, ui: &mut Ui, area: Rect, look: &Look, launcher: &Launcher) -> Option<Do> {
         let sky = self.sky.as_ref()?;
         let level = sky.level();
         let on = sky.index();
@@ -491,6 +516,9 @@ impl Machine {
             let mut notes = Vec::new();
             if hidden {
                 notes.push("hidden".to_string());
+            }
+            if let Some(on) = star.action.as_ref().and_then(|id| *launcher.states.get(id)?) {
+                notes.push(if on { "on" } else { "off" }.into());
             }
             if star.sudo {
                 notes.push("password".into());
