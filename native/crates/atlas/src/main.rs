@@ -46,15 +46,18 @@ const HOME_APP_ID: &str = "research-os-machine";
 const IDLE: std::time::Duration = std::time::Duration::from_secs(5);
 /// Shaders and fonts load over many frames, so a window that rested from the start would stay black.
 const STARTUP: f32 = 20.0;
+/// A slow computer draws only a few pictures in that time, so it also counts them.
+const STARTUP_FRAMES: u32 = 60;
 const AFTER_INPUT: f32 = 1.0;
 
 /// A home screen stays open all day: draw every frame while starting and just after input, seldom otherwise.
-fn rest(time: Res<Time<Real>>, mut input: MessageReader<WindowEvent>, mut settings: ResMut<WinitSettings>, mut until: Local<f32>) {
+fn rest(time: Res<Time<Real>>, mut input: MessageReader<WindowEvent>, mut settings: ResMut<WinitSettings>, mut until: Local<f32>, mut frames: Local<u32>) {
     let now = time.elapsed_secs();
     if input.read().count() > 0 {
         *until = now + AFTER_INPUT;
     }
-    let (focused, unfocused) = if now < until.max(STARTUP) {
+    *frames = frames.saturating_add(1);
+    let (focused, unfocused) = if now < until.max(STARTUP) || *frames < STARTUP_FRAMES {
         (UpdateMode::Continuous, UpdateMode::Continuous)
     } else {
         (UpdateMode::reactive(IDLE), UpdateMode::reactive_low_power(IDLE))
