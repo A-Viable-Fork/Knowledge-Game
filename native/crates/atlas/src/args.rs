@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-motion] [--support] [--theme NAME] [--theme-settings FILE]
       [--actions FILE] [--launcher SOCKET] [--search TEXT] [--palette] [--machine]
+      [--levels FILE] [--arrangement FILE]
       [--home [--title TEXT] [--software]]
       [--screenshot OUT.png [--zoom K] [--size WxH]] [--sweep OUT.csv]
 
@@ -24,6 +25,9 @@ pub const USAGE: &str = "atlas [--kernels DIR] [--claim ID] [--os] [--reduced-mo
                       Enter in the palette opens an action it allows
   --search TEXT       start with TEXT in the claim search box
   --machine           open This machine (M)
+  --levels FILE       which area each of its stars sits in (default /etc/research-os/levels.json; with none, one row)
+  --arrangement FILE  the person's own order, favourites and look, which it also writes (default
+                      research-os/starfield.json in the configuration folder)
   --home              This machine is the whole app: no map behind it, still frames while idle; exits with 3
                       when the launcher offers nothing, and with 4 when only software can draw, so a caller
                       can open something else
@@ -52,6 +56,8 @@ pub struct Args {
     pub search: Option<String>,
     pub palette: bool,
     pub machine: bool,
+    pub levels: Option<PathBuf>,
+    pub arrangement: Option<PathBuf>,
     pub home: bool,
     pub title: Option<String>,
     pub software: bool,
@@ -81,6 +87,8 @@ impl Args {
                 "--search" => a.search = Some(need(&mut it, &f)?),
                 "--machine" => a.machine = true,
                 "--home" => a.home = true,
+                "--levels" => a.levels = Some(need(&mut it, &f)?.into()),
+                "--arrangement" => a.arrangement = Some(need(&mut it, &f)?.into()),
                 "--title" => a.title = Some(need(&mut it, &f)?),
                 "--software" => a.software = true,
                 "--palette" => a.palette = true,

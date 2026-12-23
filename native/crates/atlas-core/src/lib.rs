@@ -6,6 +6,7 @@
 
 pub mod camera;
 pub mod commands;
+pub mod home;
 pub mod kernel;
 pub mod launch;
 pub mod layout;

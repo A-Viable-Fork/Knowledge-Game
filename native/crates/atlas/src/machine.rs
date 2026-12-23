@@ -1,428 +1,648 @@
-// Role: This machine, Atlas's local galaxy of actions, separate from the essay and claim index.
-// Contract: one star per launcher row, in order. A click selects, arrows move, Enter or Open window
-//   asks for the selected id. Esc returns to the same map, except at home, where there is none. Refresh replaces the whole list.
-// Invariant: only the launcher's public fields appear here. The action window owns every prompt.
+// Role: This machine, the first screen: a computer's programs and tasks as stars in levels, drawn and driven here.
+//   Where each star sits and what arranging does is atlas_core::home; its two files are shelf.rs.
+// Contract: left and right move along a level, up zooms in, down and Esc zoom out, Enter opens. Up never opens
+//   anything. At home, typing finds a star. Arrange moves, hides and marks stars and changes how the screen looks.
+//   Refresh (F5) reads the launcher's list again. Esc at the top returns to the map, except at home, where there is none.
+// Invariant: a star opens only what the launcher listed, asked for by id; the window it opens owns every prompt, and
+//   a star whose task asks for a password always says so.
 
 use crate::launch::Launcher;
+use crate::shelf::Shelf;
 use crate::ui::{c32, pre};
-use atlas_core::launch::Listed;
+use atlas_core::home::{ARRANGE, Colours, FAVOURITES, ROOT, Sky};
 use atlas_theme::Theme;
-use bevy_egui::egui::{self, Align2, Color32, FontId, Key, Painter, Pos2, Rect, RichText, Stroke, Ui, pos2, vec2};
+use bevy_egui::egui::{self, Align, Align2, Color32, FontId, Key, Painter, Pos2, Rect, RichText, Stroke, Ui, Vec2, pos2, vec2};
 use std::f32::consts::TAU;
+
+const ZOOM_TIME: f64 = 0.32;
+const END: &str = "That is the end of this level.";
 
 #[derive(Default)]
 pub struct Machine {
-    selected: usize,
-    result: Option<Result<String, String>>,
-    /// nothing lies behind this galaxy, so there is no way back to offer
+    sky: Option<Sky>,
+    shelf: Shelf,
+    /// what the last key or button did, under the card
+    said: String,
+    /// what a person should know about the two files, until something else is said
+    finding: Option<String>,
+    /// what is typed in the search box, while it is open
+    words: Option<String>,
+    /// the box was opened just now, so a focus it lost belongs to the search before
+    opening: bool,
+    /// where the star the person is on was last drawn, which is where its level comes out of
+    point: Vec2,
+    zoom: Option<Zoom>,
+    wheel_at: f64,
+    /// nothing lies behind this screen, so there is no way back to offer
     home: bool,
     /// what home is called; the menu entry that opened it carries the same words
     title: String,
+    still: bool,
+}
+
+/// A level arriving: from small, out of the star it was in, or from large, around it.
+struct Zoom {
+    since: Option<f64>,
+    inward: bool,
+    from: Vec2,
+}
+
+/// The colours this screen uses: the theme's own, or one of two others a person can pick.
+#[derive(Clone, Copy)]
+struct Look {
+    sky: Color32,
+    panel: Color32,
+    rule: Color32,
+    ink: Color32,
+    muted: Color32,
+    accent: Color32,
+    password: Color32,
+    text: f32,
+}
+
+impl Look {
+    fn of(t: &Theme, colours: Colours, text: u8) -> Look {
+        let hex = |v: u32| Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8);
+        let of = |v: [u32; 7]| Look { sky: hex(v[0]), panel: hex(v[1]), rule: hex(v[2]), ink: hex(v[3]), muted: hex(v[4]), accent: hex(v[5]), password: hex(v[6]), text: 1.0 };
+        let look = match colours {
+            Colours::Night => Look {
+                sky: c32(t.sky.background),
+                panel: pre(t.panel.fill),
+                rule: c32(t.panel.rule),
+                ink: c32(t.text.ink),
+                muted: c32(t.text.muted),
+                accent: c32(t.panel.accent),
+                password: c32(t.edges.weak),
+                text: 1.0,
+            },
+            Colours::Dusk => of([0x150b1f, 0x22132f, 0x48305c, 0xf6eefb, 0xc4b0d3, 0xffb3c7, 0xffd27a]),
+            Colours::Plain => of([0x0b0b0c, 0x18181a, 0x3a3a3e, 0xf4f4f5, 0xb9b9bf, 0xffffff, 0xffd27a]),
+        };
+        Look { text: [1.0, 1.2, 1.4][text.min(2) as usize], ..look }
+    }
+
+    fn font(&self, size: f32) -> FontId {
+        FontId::proportional(size * self.text)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Do {
+    Along(isize),
+    In,
+    Out,
+    Open,
+    Escape,
+    To(usize),
+    Pick(usize),
+    Shift(isize),
+    Favourite,
+    Hide,
+    Colours,
+    Text,
+    Motion,
+    Reset,
+    Arrange,
+    Find,
+    Refresh,
+    Leave,
 }
 
 impl Machine {
-    pub fn new(home: Option<String>) -> Machine {
-        Machine { home: home.is_some(), title: home.unwrap_or_default(), ..Default::default() }
+    pub fn new(home: Option<String>, shelf: Shelf, still: bool) -> Machine {
+        Machine { home: home.is_some(), title: home.unwrap_or_default(), shelf, still, ..Default::default() }
     }
 
-    fn select(&mut self, index: usize) {
-        self.selected = index;
-        self.result = None;
-    }
-
-    fn step(&mut self, count: usize, forward: bool) {
-        if count > 0 {
-            self.select((self.selected + if forward { 1 } else { count - 1 }) % count);
+    /// Place the launcher's rows, keeping where the person was.
+    fn read(&mut self, launcher: &Launcher) {
+        let (levels, note) = self.shelf.levels();
+        let before = self.sky.take();
+        let (arrangement, trouble) = match &before {
+            Some(s) => (s.arrangement.clone(), None),
+            None => self.shelf.arrangement(),
+        };
+        let first = arrangement.seen.is_empty();
+        let mut sky = Sky::build(&launcher.stars, levels.as_ref(), arrangement);
+        if let Some(b) = &before {
+            sky.resume(b);
+        }
+        self.finding = trouble.or(note);
+        self.sky = Some(sky);
+        // only a list that was read says what this person has had
+        if first && !launcher.stars.is_empty() {
+            self.save();
         }
     }
 
-    // The same path for a keyboard and a pointer. Never retry a run automatically.
-    fn open(&mut self, launcher: &Launcher) {
-        if let Some(row) = launcher.stars.get(self.selected) {
-            self.result = Some(launcher.open(&row.id));
+    fn save(&mut self) {
+        if let Some(sky) = &self.sky
+            && let Err(e) = self.shelf.save(&sky.arrangement)
+        {
+            self.said = e;
+        }
+    }
+
+    /// The same path for a keyboard and a pointer. True when the person leaves for the map. Never retries an open.
+    fn act(&mut self, what: Do, launcher: &mut Launcher) -> bool {
+        let Some(sky) = &mut self.sky else { return false };
+        let arranged = sky.arrangement.clone();
+        let was = sky.at;
+        self.said.clear();
+        self.finding = None;
+        match what {
+            Do::Along(step) => {
+                if !sky.move_by(step) {
+                    self.said = END.into();
+                }
+            }
+            Do::Pick(star) if sky.current() != Some(star) => sky.select(star),
+            Do::In | Do::Pick(_) => {
+                if !sky.go_in() && sky.current().is_some() {
+                    self.said = "This is as far in as it goes. Enter opens it.".into();
+                }
+            }
+            Do::Escape if sky.arranging => sky.done(),
+            Do::Out | Do::Escape => {
+                if !sky.go_out() {
+                    if what == Do::Escape && !self.home {
+                        return true;
+                    }
+                    self.said = "You are at the top.".into();
+                }
+            }
+            Do::To(level) => {
+                sky.go_to(level);
+            }
+            Do::Open => {
+                if let Some(i) = sky.current()
+                    && !sky.go_in()
+                {
+                    let star = &sky.stars[i];
+                    if let Some(id) = &star.action {
+                        self.said = match launcher.open(id) {
+                            Ok(_) => format!("{} opened in its own window.", star.name),
+                            Err(e) => format!("Its window did not open: {e}"),
+                        };
+                    } else if star.id == ARRANGE {
+                        sky.arranging = true;
+                        self.said = "Move, hide or favourite any star, on any level.".into();
+                    }
+                }
+            }
+            Do::Shift(step) => self.said = sky.shift(step).into(),
+            Do::Favourite => self.said = sky.favourite(),
+            Do::Hide => self.said = sky.hide().into(),
+            Do::Colours => {
+                sky.arrangement.colours = match sky.arrangement.colours {
+                    Colours::Night => Colours::Dusk,
+                    Colours::Dusk => Colours::Plain,
+                    Colours::Plain => Colours::Night,
+                }
+            }
+            Do::Text => sky.arrangement.text = (sky.arrangement.text + 1) % 3,
+            Do::Motion => {
+                sky.arrangement.still = !sky.arrangement.still;
+                self.said = if sky.arrangement.still { "Levels change at once, without the zoom." } else { "Levels zoom in and out." }.into();
+            }
+            Do::Reset => self.said = sky.reset().into(),
+            Do::Arrange => {
+                if sky.arranging {
+                    sky.done();
+                } else {
+                    sky.arranging = true;
+                    self.said = "Shift with left or right moves a star.".into();
+                }
+            }
+            Do::Find => {
+                self.words = Some(String::new());
+                self.opening = true;
+            }
+            Do::Leave => return true,
+            Do::Refresh => {
+                launcher.refresh();
+                self.read(launcher);
+                return false;
+            }
+        }
+        let looked = sky.look();
+        if sky.at != was {
+            let inward = sky.path().contains(&was);
+            self.zoom = (!self.still && !sky.arrangement.still).then_some(Zoom { since: None, inward, from: self.point });
+        }
+        if looked || sky.arrangement != arranged {
+            self.save();
+        }
+        false
+    }
+
+    fn find(&mut self, words: &str) {
+        let Some(sky) = &mut self.sky else { return };
+        self.finding = None;
+        self.said = match sky.find(words) {
+            Some(i) if sky.is_hidden(i) => "You hid this one.".into(),
+            None if !words.trim().is_empty() => "No star has that name.".into(),
+            _ => String::new(),
+        };
+        if sky.look() {
+            self.save();
         }
     }
 
     pub fn show(&mut self, ctx: &egui::Context, theme: &Theme, launcher: &mut Launcher) -> bool {
-        let screen = ctx.content_rect();
-        let count = launcher.stars.len();
-        let key = |k| ctx.input(|i| i.key_pressed(k));
-        if key(Key::Escape) && !self.home {
+        if self.sky.is_none() {
+            self.read(launcher);
+        }
+        let box_id = egui::Id::new("machine-find");
+        let mut todo = if ctx.current_pass_index() == 0 { self.keys(ctx) } else { None };
+        // A focused button owns Enter; an arrow returns it to the stars.
+        if matches!(todo, Some(Do::Along(_) | Do::In | Do::Out | Do::Shift(_) | Do::Escape)) {
+            ctx.memory_mut(|m| {
+                if let Some(id) = m.focused() {
+                    m.surrender_focus(id);
+                }
+            });
+        }
+        // act on a key before drawing, so the picture is never one key behind
+        if let Some(what) = todo.take()
+            && self.act(what, launcher)
+        {
             return true;
         }
-        let mut back = false;
-        let mut refresh = false;
-        let mut open = false;
-        let mut moved = false;
-        if ctx.current_pass_index() == 0 {
-            if key(Key::ArrowRight) || key(Key::ArrowDown) {
-                self.step(count, true);
-                moved = true;
-            } else if key(Key::ArrowLeft) || key(Key::ArrowUp) {
-                self.step(count, false);
-                moved = true;
+        let screen = ctx.content_rect();
+        egui::Area::new("machine".into()).fixed_pos(screen.min).movable(false).order(egui::Order::Foreground).show(ctx, |ui| {
+            ui.set_min_size(screen.size());
+            todo = self.draw(ui, screen, theme, launcher, box_id);
+        });
+        match todo {
+            Some(what) if ctx.current_pass_index() == 0 => {
+                ctx.request_repaint();
+                self.act(what, launcher)
             }
-            // A focused navigation button owns Enter. Arrow selection returns it to the card.
-            if moved {
-                ctx.memory_mut(|m| {
-                    if let Some(id) = m.focused() {
-                        m.surrender_focus(id);
-                    }
-                });
-            }
-            open = !moved
-                && ctx.memory(|m| m.focused().is_none())
-                && ctx.input(|i| {
-                    i.events.iter().any(|e| {
-                        matches!(
-                            e,
-                            egui::Event::Key {
-                                key: Key::Enter,
-                                pressed: true,
-                                repeat: false,
-                                ..
-                            }
-                        )
-                    })
-                });
+            _ => false,
         }
-
-        egui::Area::new("machine".into())
-            .fixed_pos(screen.min)
-            .movable(false)
-            .order(egui::Order::Foreground)
-            .show(ctx, |ui| {
-                ui.set_min_size(screen.size());
-                let p = ui.painter().clone();
-                p.rect_filled(screen, 0, c32(theme.sky.background));
-                let compact = screen.width() < 980.0 || screen.height() < 600.0;
-                let margin = if compact { 14.0 } else { 36.0 };
-                let bounds = screen.shrink(margin);
-                let narrow = bounds.width() < 525.0;
-                let title = if self.home {
-                    self.title.as_str()
-                } else if narrow {
-                    "This machine"
-                } else {
-                    "Atlas    /    This machine"
-                };
-                p.text(
-                    bounds.left_top(),
-                    Align2::LEFT_TOP,
-                    title,
-                    FontId::proportional(if narrow { 20.0 } else { 26.0 }),
-                    c32(theme.text.ink),
-                );
-                let y = bounds.top() + if narrow { 34.0 } else { 0.0 };
-                let nav = Rect::from_min_max(pos2(bounds.left(), y), pos2(bounds.right(), y + 32.0));
-                let mut header = ui.new_child(
-                    egui::UiBuilder::new()
-                        .max_rect(nav)
-                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
-                );
-                header.spacing_mut().interact_size = vec2(if narrow { 60.0 } else { 82.0 }, 30.0);
-                back = !self.home
-                    && header
-                    .button(if narrow { "Back" } else { "Back to map   Esc" })
-                    .clicked();
-                refresh = header.button("Refresh").clicked();
-                let mut body = bounds;
-                body.min.y = nav.bottom() + 16.0;
-                p.hline(
-                    bounds.x_range(),
-                    body.top() - 8.0,
-                    Stroke::new(1.0, c32(theme.panel.rule)),
-                );
-                let mut content = ui.new_child(egui::UiBuilder::new().max_rect(body));
-                if count == 0 {
-                    let (title, reason) = match &launcher.note {
-                        Some(reason) => ("Launcher unavailable", reason.as_str()),
-                        None => ("No actions available", "The launcher returned an empty list."),
-                    };
-                    egui::ScrollArea::vertical().show(&mut content, |ui| {
-                        ui.add_space(body.height().max(0.0) * 0.2);
-                        ui.vertical_centered(|ui| {
-                            ui.heading(title);
-                            ui.add_space(8.0);
-                            ui.label(RichText::new(reason).color(c32(theme.text.muted)));
-                        });
-                    });
-                    return;
-                }
-                if compact {
-                    egui::ScrollArea::vertical().show(&mut content, |ui| {
-                        ui.set_width(ui.available_width());
-                        let top = Rect::from_min_size(ui.cursor().min, egui::Vec2::ZERO);
-                        open |= self.card(ui, theme, &launcher.stars);
-                        ui.add_space(10.0);
-                        ui.spacing_mut().interact_size.y = 30.0;
-                        for (i, row) in launcher.stars.iter().enumerate() {
-                            let suffix = if row.sudo { "   ·   password" } else { "" };
-                            let label = RichText::new(format!("      {}{suffix}", row.name)).size(15.0);
-                            let entry = ui.selectable_label(self.selected == i, label);
-                            let color = if row.sudo { theme.edges.weak } else { theme.panel.accent };
-                            star(
-                                ui.painter(),
-                                entry.rect.left_center() + vec2(12.0, 0.0),
-                                c32(color),
-                                6.0,
-                            );
-                            if entry.clicked() {
-                                self.select(i);
-                                moved = true;
-                            }
-                        }
-                        if moved {
-                            ui.scroll_to_rect(top, Some(egui::Align::TOP));
-                        }
-                    });
-                } else {
-                    let width = (bounds.width() * 0.28).clamp(292.0, 390.0);
-                    let (mut sky, mut detail) = body.split_left_right_at_x(body.right() - width);
-                    sky.max.x -= 20.0;
-                    sky.max.y -= 34.0;
-                    self.galaxy(ui, sky, theme, &launcher.stars);
-                    p.text(
-                        body.left_bottom(),
-                        Align2::LEFT_BOTTOM,
-                        if self.home { "Arrow keys to select    ·    Enter to open" } else { "Arrow keys to select    ·    Enter to open    ·    Esc to return" },
-                        FontId::proportional(14.0),
-                        c32(theme.text.muted),
-                    );
-                    detail.min.y += ((detail.height() - 380.0) * 0.5).max(0.0);
-                    let mut side = ui.new_child(egui::UiBuilder::new().max_rect(detail));
-                    egui::ScrollArea::vertical().show(&mut side, |ui| {
-                        open |= self.card(ui, theme, &launcher.stars);
-                    });
-                }
-            });
-        if refresh {
-            launcher.refresh();
-            self.select(0);
-        } else if open && !back && ctx.current_pass_index() == 0 {
-            self.open(launcher);
-        }
-        back
     }
 
-    fn card(&self, ui: &mut Ui, t: &Theme, rows: &[Listed]) -> bool {
-        let row = &rows[self.selected];
-        let muted = c32(t.text.muted);
-        let accent = c32(t.panel.accent);
-        let frame = egui::Frame::new()
-            .corner_radius(16)
-            .fill(pre(t.panel.fill))
-            .stroke(Stroke::new(1.0, c32(t.panel.rule)))
-            .inner_margin(22);
-        frame
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(format!("ACTION  {:02}  /  {:02}", self.selected + 1, rows.len()))
-                            .size(12.0)
-                            .color(accent)
-                            .strong(),
-                    );
-                    if row.sudo {
-                        ui.label(RichText::new("  ·  PASSWORD").color(c32(t.edges.weak)).size(12.0).strong());
+    fn keys(&mut self, ctx: &egui::Context) -> Option<Do> {
+        // the key that closes the search box is the box's own, so ask before the box is drawn
+        let finding = self.words.is_some();
+        let free = ctx.memory(|m| m.focused().is_none());
+        let events = ctx.input(|i| i.events.clone());
+        let now = ctx.input(|i| i.time);
+        let arranging = self.sky.as_ref().is_some_and(|s| s.arranging);
+        let mut typed = String::new();
+        for event in events {
+            match event {
+                egui::Event::Key { key, pressed: true, repeat, modifiers, .. } if !finding && !modifiers.ctrl && !modifiers.alt && !modifiers.command => {
+                    let step = if key == Key::ArrowLeft { -1 } else { 1 };
+                    match key {
+                        Key::ArrowLeft | Key::ArrowRight if arranging && modifiers.shift => return Some(Do::Shift(step)),
+                        Key::ArrowLeft | Key::ArrowRight => return Some(Do::Along(step)),
+                        // held down, these would run through every level at once
+                        Key::ArrowUp if !repeat => return Some(Do::In),
+                        Key::ArrowDown if !repeat => return Some(Do::Out),
+                        Key::Escape if !repeat => return Some(Do::Escape),
+                        Key::Enter if !repeat && free => return Some(Do::Open),
+                        Key::F5 if !repeat => return Some(Do::Refresh),
+                        _ => {}
                     }
-                });
-                ui.add_space(15.0);
-                ui.label(RichText::new(&row.name).size(25.0).strong());
-                ui.add_space(6.0);
-                ui.label(RichText::new(&row.about).color(c32(t.text.summary)).size(16.0));
-                ui.add_space(18.0);
-                ui.separator();
-                ui.add_space(10.0);
-                let note = if row.sudo {
-                    "It shows its commands first. Enter your password only in the window it opens."
-                } else {
-                    "It opens in its own window."
-                };
-                ui.label(RichText::new(note).color(muted).size(14.0));
-                ui.add_space(15.0);
-                let clicked = ui
-                    .add_sized(
-                        [ui.available_width(), 42.0],
-                        egui::Button::new(
-                            RichText::new("Open window    ·    Enter")
-                                .size(16.0)
-                                .strong()
-                                .color(c32(t.panel.on_accent)),
-                        )
-                        .fill(accent)
-                        .corner_radius(8),
-                    )
-                    .clicked();
-                let repeated = ui.input(|i| {
-                    i.events.iter().any(|e| {
-                        matches!(
-                            e,
-                            egui::Event::Key {
-                                key: Key::Enter | Key::Space,
-                                repeat: true,
-                                ..
-                            }
-                        )
-                    })
-                });
-                if let Some(result) = &self.result {
-                    ui.add_space(10.0);
-                    match result {
-                        Ok(_) => ui.label(RichText::new("Window opened").color(accent)),
-                        Err(e) => ui.label(RichText::new(format!("Window did not open\n{e}")).color(c32(t.text.ink))),
-                    };
                 }
-                clicked && !repeated
-            })
-            .inner
-    }
-
-    fn galaxy(&mut self, ui: &mut Ui, sky: Rect, t: &Theme, rows: &[Listed]) {
-        // Keep long allowlists reachable without packing more labels into the same orbit.
-        const PAGE: usize = 9;
-        let start = self.selected / PAGE * PAGE;
-        let group = &rows[start..rows.len().min(start + PAGE)];
-        let center = sky.center() - vec2(0.0, 12.0);
-        let radius = vec2(sky.width() * 0.5 - 104.0, sky.height() * 0.5 - 50.0);
-        let p = ui.painter().with_clip_rect(sky);
-        let accent = c32(t.panel.accent);
-        let ink = c32(t.text.ink);
-        let muted = c32(t.text.muted);
-        dust(&p, sky, center, t);
-        p.add(egui::Shape::ellipse_stroke(
-            center,
-            radius,
-            Stroke::new(1.0, muted.gamma_multiply(0.32)),
-        ));
-        let width = (radius.x * 0.64).clamp(100.0, 200.0);
-        for (slot, row) in group.iter().enumerate() {
-            let i = start + slot;
-            let angle = TAU * slot as f32 / group.len() as f32;
-            let point = center + vec2(angle.sin(), -angle.cos()) * radius;
-            let hit = Rect::from_center_size(point + vec2(0.0, 15.0), vec2(width, 76.0));
-            let response = ui
-                .interact(hit, ui.id().with(&row.id), egui::Sense::click())
-                .on_hover_cursor(egui::CursorIcon::PointingHand);
-            if response.clicked() {
-                self.select(i);
-            }
-            let selected = self.selected == i;
-            let color = if row.sudo { c32(t.edges.weak) } else { accent };
-            if selected {
-                p.line_segment([center, point], Stroke::new(1.2, color.gamma_multiply(0.45)));
-                p.circle_stroke(point, 19.0, Stroke::new(1.5, color));
-            }
-            star(
-                &p,
-                point,
-                color,
-                if selected || response.hovered() { 13.0 } else { 9.0 },
-            );
-            let label = point + vec2(0.0, 35.0);
-            let mut job = egui::text::LayoutJob::simple_singleline(
-                row.name.clone(),
-                FontId::proportional(if width < 198.0 { 14.0 } else { 16.0 }),
-                if selected { color } else { ink },
-            );
-            job.wrap = egui::text::TextWrapping::truncate_at_width(width - 6.0);
-            let text = p.layout_job(job);
-            let rect = Rect::from_center_size(label, text.size());
-            p.rect_filled(rect.expand2(vec2(4.0, 2.0)), 5, c32(t.sky.background));
-            p.galley(rect.min, text, ink);
-            if row.sudo {
-                p.text(
-                    label + vec2(0.0, 19.0),
-                    Align2::CENTER_CENTER,
-                    "PASSWORD",
-                    FontId::proportional(11.0),
-                    color,
-                );
+                egui::Event::Text(t) if self.home && !finding && t.chars().all(char::is_alphanumeric) => {
+                    typed.push_str(&t);
+                }
+                egui::Event::MouseWheel { delta, .. } if delta.y != 0.0 && now - self.wheel_at > 0.45 => {
+                    self.wheel_at = now;
+                    return Some(if delta.y > 0.0 { Do::In } else { Do::Out });
+                }
+                _ => {}
             }
         }
-        p.circle_filled(center, 62.0, c32(t.sky.background));
-        p.circle_stroke(center, 62.0, Stroke::new(1.0, accent.gamma_multiply(0.42)));
-        let monitor = Rect::from_center_size(center - vec2(0.0, 13.0), vec2(30.0, 20.0));
-        p.rect_stroke(monitor, 3, Stroke::new(2.0, accent), egui::StrokeKind::Inside);
-        p.line_segment(
-            [center - vec2(0.0, 3.0), center + vec2(0.0, 2.0)],
-            Stroke::new(2.0, accent),
-        );
-        p.hline(
-            center.x - 8.0..=center.x + 8.0,
-            center.y + 2.0,
-            Stroke::new(2.0, accent),
-        );
-        let count = if rows.len() == 1 {
-            "1 action".into()
-        } else {
-            format!("{} actions", rows.len())
+        // quick typing puts several letters in one frame
+        if !typed.is_empty() {
+            self.find(&typed);
+            self.words = Some(typed);
+            self.opening = true;
+        }
+        None
+    }
+
+    fn draw(&mut self, ui: &mut Ui, screen: Rect, theme: &Theme, launcher: &Launcher, box_id: egui::Id) -> Option<Do> {
+        let sky = self.sky.as_ref()?;
+        let look = Look::of(theme, sky.arrangement.colours, sky.arrangement.text);
+        let mut todo = None;
+        ui.painter().rect_filled(screen, 0, look.sky);
+        let narrow = screen.width() < 620.0;
+        let margin = if narrow { 14.0 } else { 36.0 };
+        let v = ui.visuals_mut();
+        v.override_text_color = Some(look.ink);
+        for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
+            w.weak_bg_fill = look.panel;
+            w.bg_stroke = Stroke::new(1.0, look.rule);
+            w.corner_radius = 8.into();
+        }
+        v.widgets.hovered.bg_stroke.color = look.accent;
+        v.widgets.active.bg_stroke.color = look.accent;
+        v.extreme_bg_color = look.panel;
+        v.selection.stroke.color = look.accent;
+        ui.spacing_mut().interact_size.y = 32.0;
+        ui.spacing_mut().button_padding = vec2(12.0, 5.0);
+
+        // the way here, and the screen's own buttons
+        let head = Rect::from_min_max(screen.min + vec2(margin, 12.0), pos2(screen.right() - margin, screen.top() + 48.0));
+        let mut bar = ui.new_child(egui::UiBuilder::new().max_rect(head).layout(egui::Layout::right_to_left(Align::Center)));
+        if !self.home && bar.button("Back to map").clicked() {
+            todo = Some(Do::Leave);
+        }
+        if bar.button(if sky.arranging { "Done" } else { "Arrange" }).clicked() {
+            todo = Some(Do::Arrange);
+        }
+        if bar.button("Find").clicked() {
+            todo = Some(Do::Find);
+        }
+        if bar.button(if narrow { "↻" } else { "Refresh" }).on_hover_text("Read the list again (F5)").clicked() {
+            todo = Some(Do::Refresh);
+        }
+        let left = Rect::from_min_max(head.min, pos2(bar.min_rect().left() - 10.0, head.bottom()));
+        let mut way = ui.new_child(egui::UiBuilder::new().max_rect(left).layout(egui::Layout::left_to_right(Align::Center)));
+        way.set_clip_rect(left.intersect(screen));
+        let size = if narrow { 17.0 } else { 22.0 };
+        let path = sky.path();
+        let named = |i: usize| match i {
+            ROOT if self.home => self.title.as_str(),
+            ROOT => "This machine",
+            i => sky.stars[i].name.as_str(),
         };
-        p.text(
-            center + vec2(0.0, 22.0),
-            Align2::CENTER_CENTER,
-            count,
-            FontId::proportional(15.0),
-            ink,
-        );
-        if rows.len() > PAGE {
-            let pager = Rect::from_center_size(center + vec2(0.0, 87.0), vec2(132.0, 28.0));
-            let mut nav = ui.new_child(egui::UiBuilder::new().max_rect(pager));
-            nav.horizontal(|ui| {
-                if ui.button(" < ").clicked() {
-                    self.select(if start > 0 {
-                        start - PAGE
-                    } else {
-                        (rows.len() - 1) / PAGE * PAGE
-                    });
+        // on a narrow window only the last step back fits
+        for &i in &path[if narrow { path.len().saturating_sub(2) } else { 0 }..] {
+            if i == sky.at {
+                way.add(egui::Label::new(RichText::new(named(i)).size(size).strong()).truncate());
+            } else {
+                if way.add(egui::Button::new(RichText::new(named(i)).size(size).color(look.muted)).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    todo = Some(Do::To(i));
                 }
-                ui.label(format!("{} / {}", start / PAGE + 1, rows.len().div_ceil(PAGE)));
-                if ui.button(" > ").clicked() {
-                    self.select(if start + PAGE < rows.len() { start + PAGE } else { 0 });
+                way.label(RichText::new("/").size(size).color(look.muted));
+            }
+        }
+        ui.painter().hline(screen.x_range(), head.bottom() + 10.0, Stroke::new(1.0, look.rule));
+
+        let body = Rect::from_min_max(pos2(screen.left(), head.bottom() + 11.0), screen.max);
+        let mut content = ui.new_child(egui::UiBuilder::new().max_rect(body));
+        if launcher.stars.is_empty() {
+            let (title, reason) = match &launcher.note {
+                Some(reason) => ("Launcher unavailable", reason.as_str()),
+                None => ("No actions available", "The launcher returned an empty list."),
+            };
+            egui::ScrollArea::vertical().show(&mut content, |ui| {
+                ui.add_space(body.height() * 0.2);
+                ui.vertical_centered(|ui| {
+                    ui.heading(title);
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(reason).color(look.muted));
+                });
+            });
+            return todo;
+        }
+        // The stars get what the card leaves; on a low window the whole of it scrolls.
+        let below = ui.data(|d| d.get_temp::<f32>(egui::Id::new("machine-below"))).unwrap_or(210.0);
+        let height = (body.height() - below).max(170.0 * look.text);
+        egui::ScrollArea::vertical().scroll_source(egui::scroll_area::ScrollSource { mouse_wheel: false, ..Default::default() }).show(&mut content, |ui| {
+            let area = Rect::from_min_size(ui.cursor().min, vec2(body.width(), height));
+            ui.allocate_rect(area, egui::Sense::hover());
+            if let Some(t) = self.stars(ui, area, &look) {
+                todo = Some(t);
+            }
+            let top = ui.cursor().top();
+            let side = ((body.width() - 720.0) * 0.5).max(margin);
+            let middle = Rect::from_min_max(pos2(body.left() + side, top), pos2(body.right() - side, f32::INFINITY));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(middle), |ui| {
+                if let Some(t) = self.below(ui, &look, box_id) {
+                    todo = Some(t);
                 }
             });
+            let used = ui.cursor().top() - top;
+            if (used - below).abs() > 0.5 {
+                ui.data_mut(|d| d.insert_temp(egui::Id::new("machine-below"), used));
+                ui.ctx().request_repaint();
+            }
+        });
+        todo
+    }
+
+    /// One level: a row of stars from left to right, so an arrow always goes the way it points.
+    fn stars(&mut self, ui: &mut Ui, area: Rect, look: &Look) -> Option<Do> {
+        let sky = self.sky.as_ref()?;
+        let level = sky.level();
+        let on = sky.index();
+        let points = row(area, level.len(), on, look.text);
+        let p = ui.painter().with_clip_rect(area.intersect(ui.clip_rect()));
+        dust(&p, area, look);
+        let now = ui.input(|i| i.time);
+        let (mut scale, mut fade) = (1.0, 1.0);
+        let mut origin = points.get(on).copied().unwrap_or(area.center());
+        if let Some(z) = &mut self.zoom {
+            let since = *z.since.get_or_insert(now);
+            if z.inward {
+                origin = area.min + z.from;
+            }
+            let t = ((now - since) / ZOOM_TIME).clamp(0.0, 1.0) as f32;
+            let eased = 1.0 - (1.0 - t).powi(3);
+            scale = if z.inward { 0.25 + 0.75 * eased } else { 2.6 - 1.6 * eased };
+            fade = eased;
+            if t >= 1.0 {
+                self.zoom = None;
+            } else {
+                ui.ctx().request_repaint();
+            }
         }
+        let sky = self.sky.as_ref()?;
+        let at = |q: Pos2| origin + (q - origin) * scale;
+        let dim = |c: Color32| c.gamma_multiply(fade);
+        for pair in points.windows(2) {
+            p.line_segment([at(pair[0]), at(pair[1])], Stroke::new(1.0, dim(look.muted).gamma_multiply(0.4)));
+        }
+        if level.is_empty() {
+            p.text(area.center(), Align2::CENTER_CENTER, "Every star here is hidden. Choose Arrange to see them.", look.font(16.0), look.muted);
+        }
+        let width = gap(area, level.len(), look.text) - 10.0;
+        let mut todo = None;
+        for (&i, &q) in level.iter().zip(&points) {
+            let star = &sky.stars[i];
+            let q = at(q);
+            let hit = Rect::from_min_max(q - vec2(width * 0.5, 30.0), q + vec2(width * 0.5, 30.0 + 52.0 * look.text));
+            let response = ui.interact(hit.intersect(area), ui.id().with(("star", &star.id)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            let here = sky.current() == Some(i);
+            response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, here, &star.name));
+            if response.clicked() {
+                todo = Some(Do::Pick(i));
+            }
+            let hidden = sky.is_hidden(i);
+            let quiet = if hidden { 0.4 } else { 1.0 };
+            let color = dim(if star.sudo { look.password } else { look.accent }).gamma_multiply(quiet);
+            if here {
+                p.circle_stroke(q, 25.0, Stroke::new(1.6, color));
+            }
+            if sky.holds(i) { world(&p, q, color) } else { glint(&p, q, color, if here || response.hovered() { 14.0 } else { 11.0 }) }
+            let mut job = egui::text::LayoutJob::simple(star.name.clone(), look.font(16.0), if here { color } else { dim(look.ink).gamma_multiply(quiet) }, width);
+            job.halign = Align::Center;
+            job.wrap.max_rows = 2;
+            let text = p.layout_job(job);
+            let mut y = q.y + 32.0;
+            p.galley(pos2(q.x, y), text.clone(), look.ink);
+            y += text.size().y + 1.0;
+            let mut notes = Vec::new();
+            if hidden {
+                notes.push("hidden".to_string());
+            }
+            if star.sudo {
+                notes.push("password".into());
+            }
+            if sky.is_new(i) {
+                notes.push("new".into());
+            }
+            if sky.holds(i) {
+                notes.push(format!("{} inside", sky.inside(i).len()));
+            }
+            p.text(pos2(q.x, y), Align2::CENTER_TOP, notes.join(" · "), look.font(13.0), dim(if star.sudo { look.password } else { look.muted }).gamma_multiply(quiet));
+        }
+        if self.zoom.is_none() && let Some(q) = points.get(on) {
+            self.point = *q - area.min;
+        }
+        todo
+    }
+
+    /// The card for the star the person is on, and what can be done to it while arranging.
+    fn below(&mut self, ui: &mut Ui, look: &Look, box_id: egui::Id) -> Option<Do> {
+        let mut todo = None;
+        if let Some(mut words) = self.words.take() {
+            let edit = ui.add(egui::TextEdit::singleline(&mut words).id(box_id).hint_text("Type a name").font(look.font(16.0)).desired_width(f32::INFINITY).margin(vec2(12.0, 8.0)));
+            if edit.changed() {
+                self.find(&words);
+            }
+            // Enter or Esc ends the search and leaves the person on the star it found
+            if std::mem::take(&mut self.opening) || !edit.lost_focus() {
+                // only when it has none: asking again would drop its hold on the arrow keys
+                if !edit.has_focus() {
+                    edit.request_focus();
+                }
+                self.words = Some(words);
+            }
+            ui.add_space(8.0);
+        }
+        let sky = self.sky.as_ref()?;
+        let current = sky.current();
+        egui::Frame::new().corner_radius(14).fill(look.panel).stroke(Stroke::new(1.0, look.rule)).inner_margin(18).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            if let Some(i) = current {
+                let star = &sky.stars[i];
+                let label = if sky.holds(i) { "Go in" } else { "Open" };
+                ui.with_layout(egui::Layout::right_to_left(Align::TOP), |ui| {
+                    ui.spacing_mut().button_padding = vec2(14.0, 10.0);
+                    let open = egui::Button::new(RichText::new(format!("{label}  ·  Enter")).font(look.font(16.0)).strong().color(look.sky)).fill(look.accent);
+                    if ui.add(open).clicked() {
+                        todo = Some(Do::Open);
+                    }
+                    ui.with_layout(egui::Layout::top_down(Align::LEFT), |ui| {
+                        ui.add(egui::Label::new(RichText::new(&star.name).font(look.font(22.0)).strong()).wrap());
+                        let password = if star.sudo { " Asks for your password in its own window." } else { "" };
+                        ui.add(egui::Label::new(RichText::new(format!("{}{password}", star.about)).font(look.font(15.0)).color(look.muted)).wrap());
+                    });
+                });
+            } else {
+                ui.label(RichText::new("Nothing here").font(look.font(22.0)).strong());
+            }
+            let said = if self.said.is_empty() { self.finding.as_deref().unwrap_or(" ") } else { &self.said };
+            ui.add(egui::Label::new(RichText::new(said).font(look.font(14.0)).color(look.accent)).wrap());
+        });
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            if sky.arranging {
+                let favourite = current.is_some_and(|i| i != FAVOURITES && sky.is_favourite(i));
+                let hidden = current.is_some_and(|i| sky.is_hidden(i));
+                for (name, what) in [
+                    ("Move left", Do::Shift(-1)),
+                    ("Move right", Do::Shift(1)),
+                    (if favourite { "Remove favourite" } else { "Favourite" }, Do::Favourite),
+                    (if hidden { "Show again" } else { "Hide" }, Do::Hide),
+                    ("Change colours", Do::Colours),
+                    ("Text size", Do::Text),
+                    (if sky.arrangement.still { "More motion" } else { "Less motion" }, Do::Motion),
+                    ("Put it all back", Do::Reset),
+                ] {
+                    if ui.button(RichText::new(name).size(15.0)).clicked() {
+                        todo = Some(what);
+                    }
+                }
+            } else {
+                let last = if self.home { "Type to find" } else { "Esc at the top returns to the map" };
+                ui.label(RichText::new(format!("Left and right along a level   ·   Up goes in   ·   Down goes out   ·   Enter opens   ·   {last}")).font(look.font(14.0)).color(look.muted));
+            }
+        });
+        ui.add_space(12.0);
+        todo
     }
 }
 
-fn star(p: &Painter, at: Pos2, color: Color32, size: f32) {
+fn gap(area: Rect, count: usize, text: f32) -> f32 {
+    let least = if area.width() < 560.0 { 122.0 } else { 156.0 } * text;
+    least.max(((area.width() - 120.0) / count.max(1) as f32).min(230.0))
+}
+
+/// Where each star of a level lies: a shallow arc, centred when it fits and otherwise around the star the person is on.
+fn row(area: Rect, count: usize, on: usize, text: f32) -> Vec<Pos2> {
+    let gap = gap(area, count, text);
+    let span = gap * count.saturating_sub(1) as f32;
+    let shift = if span + gap > area.width() { on as f32 * gap } else { span * 0.5 };
+    let (w, h) = (area.width(), area.height());
+    (0..count)
+        .map(|k| {
+            let x = k as f32 * gap - shift;
+            let bend = (x / (w * 0.5)).powi(2).min(1.3);
+            area.min + vec2(w * 0.5 + x, h * 0.30 + bend * h * 0.14)
+        })
+        .collect()
+}
+
+/// A star that opens something.
+fn glint(p: &Painter, at: Pos2, color: Color32, size: f32) {
     for k in 1..=6 {
-        p.circle_filled(at, size * k as f32 * 0.45, color.gamma_multiply(0.055));
+        p.circle_filled(at, size * k as f32 * 0.4, color.gamma_multiply(0.05));
     }
     for angle in [0.0, TAU / 4.0, TAU / 2.0, 3.0 * TAU / 4.0] {
         let ray = vec2(angle.cos(), angle.sin()) * size;
         let wing = ray.rot90() * 0.27;
-        p.add(egui::Shape::convex_polygon(
-            vec![at + ray, at + wing, at - wing],
-            color,
-            Stroke::NONE,
-        ));
+        p.add(egui::Shape::convex_polygon(vec![at + ray, at + wing, at - wing], color, Stroke::NONE));
     }
     p.circle_filled(at, size * 0.34, color);
 }
 
-// Two fixed arms of dust. No motion or picking, and no dependency on the essay layout.
-fn dust(p: &Painter, sky: Rect, center: Pos2, t: &Theme) {
+/// A star that holds others: a body with a ring around it.
+fn world(p: &Painter, at: Pos2, color: Color32) {
+    for k in 1..=5 {
+        p.circle_filled(at, 5.0 * k as f32, color.gamma_multiply(0.05));
+    }
+    p.circle_filled(at, 6.0, color);
+    let tilt = egui::emath::Rot2::from_angle(-0.42);
+    let ring = (0..40).map(|k| {
+        let a = TAU * k as f32 / 40.0;
+        at + tilt * vec2(a.cos() * 17.0, a.sin() * 6.0)
+    });
+    p.add(egui::Shape::closed_line(ring.collect(), Stroke::new(1.8, color)));
+}
+
+// A fixed field with one slanting band. No motion or picking, and no dependency on the essay layout.
+fn dust(p: &Painter, area: Rect, look: &Look) {
     let mut seed = 37u32;
     let mut sample = || {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
         seed as f32 / u32::MAX as f32
     };
-    for _ in 0..650 {
-        let pt = sky.min + sky.size() * vec2(sample(), sample());
-        p.circle_filled(
-            pt,
-            0.4 + sample(),
-            c32(t.text.muted).gamma_multiply(0.12 + 0.45 * sample()),
-        );
+    for _ in 0..450 {
+        let at = area.min + area.size() * vec2(sample(), sample());
+        p.circle_filled(at, 0.4 + 0.8 * sample(), look.muted.gamma_multiply(0.1 + 0.45 * sample()));
     }
-    for i in 0..2500 {
-        let r = sample().sqrt();
-        let a = (i % 2) as f32 * TAU * 0.5 + 6.0 * r + (sample() + sample() - 1.0) * 0.85;
-        let pt = center + sky.size() * vec2(a.cos(), a.sin()) * (r * 0.46);
-        let hue = if i % 3 == 0 { t.panel.accent } else { t.text.heading };
-        p.circle_filled(pt, 0.5 + sample() * 1.2, c32(hue).gamma_multiply((1.0 - r) * 0.45));
+    for _ in 0..1500 {
+        let x = sample();
+        let y = 0.62 - 0.3 * x + (sample() + sample() + sample() - 1.5) * 0.24;
+        p.circle_filled(area.min + area.size() * vec2(x, y), 0.4 + sample(), look.accent.gamma_multiply(0.04 + 0.2 * sample()));
     }
 }
 

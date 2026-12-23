@@ -184,12 +184,24 @@ Press **M**, choose **This machine** next to OS mode or in the palette, or start
 `nix run ./native -- --machine`. Escape returns to the essay map. The galaxy uses the current
 theme and keeps its actions outside the claim index, search, support links and standing.
 
-Each star comes from the launcher's `list` reply, in order. Select a star by clicking it or using
-the arrow keys. Large lists use pages of nine stars. Narrow windows show a scrollable list.
-Read the action's description and whether it asks for a password, then press **Enter** or **Open window**. Only the
-selected id goes to the launcher. What opens has its own window; enter any password only there.
-A refusal appears beside the action. **Refresh** replaces the list and can reconnect after the
-launcher starts. The galaxy works without the palette's six-field actions file.
+Its stars lie in levels, each a row from left to right. **Left** and **right** move along a level, **Up** zooms
+into the star you are on and **Down** zooms back out; Up never opens anything. **Enter** opens the star, or goes in where
+it holds others. Esc goes out too, and at the top returns to the map. At home, typing finds a star by its name. The mouse
+wheel zooms, a click selects, and a second click goes in.
+
+Only the selected id goes to the launcher. What opens has its own window; enter any password only there. A refusal
+appears under the star's description. **Refresh** (F5) reads the launcher's list again.
+
+Which area a star sits in comes from `/etc/research-os/levels.json` (`--levels`), which Research_OS writes: `{"schema":
+"levels/1", "areas": [...], "covered": [...]}`, where a place has an `id`, a `name`, an `about`, and either the `action`
+it opens or the `items` it holds, at most three levels deep. The launcher still decides what there is: a place whose
+action it does not list is left out, and an action no place names is shown under More. With no such file every star is in
+one row.
+
+**Arrange** moves, hides and marks stars as favourites, and changes the colours, the text size and the motion. This is
+the person's own, kept in `~/.config/research-os/starfield.json` (`--arrangement`). It survives updates and undo, and
+remembers the place of a part that is removed and comes back. Something newly installed goes last, marked new. A hidden
+star is still found by typing. Undo cannot be hidden, and the password mark always comes from the launcher.
 
 `atlas --home` makes this galaxy the whole app, for a computer where it is the first thing a person
 sees: nothing lies behind it, so there is no way back to offer, no essay is loaded, and it draws on

@@ -15,6 +15,7 @@ mod io;
 mod launch;
 mod machine;
 mod scene;
+mod shelf;
 mod start;
 mod state;
 mod ui;
@@ -135,7 +136,8 @@ fn main() -> AppExit {
     }
 
     let home = args.home.then(|| args.title.clone().unwrap_or_else(|| "This computer".into()));
-    let mut ui = Ui { machine: (args.machine || args.home).then(|| machine::Machine::new(home.clone())), os: args.os, reduced_motion: args.reduced_motion, underground: args.support, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), palette: args.palette, search: args.search.clone().unwrap_or_default(), ..default() };
+    let shelf = shelf::Shelf::new(args.levels.clone(), args.arrangement.clone());
+    let mut ui = Ui { machine: (args.machine || args.home).then(|| machine::Machine::new(home.clone(), shelf.clone(), args.reduced_motion)), shelf, os: args.os, reduced_motion: args.reduced_motion, underground: args.support, quant_step: args.quant_step.unwrap_or(atlas_core::zoom::QUANT_STEP), palette: args.palette, search: args.search.clone().unwrap_or_default(), ..default() };
     let settings = match &args.theme_settings {
         None => atlas_theme::Settings::default(),
         Some(p) => match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
