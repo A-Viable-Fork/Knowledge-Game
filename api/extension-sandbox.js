@@ -9,7 +9,8 @@
 //   name before any real network attempt, and a matched call proceeds through the environment's own
 //   real fetch (no second implementation of HTTP here).
 //   Redirects are followed by the host one hop at a time, each hop only to an address on the same list; a
-//   redirect elsewhere, or one a browser will not show, is refused (ef19f2).
+//   redirect elsewhere, or one a browser will not show, is refused (ef19f2). As fetch does, only 301, 302, 303,
+//   307 and 308 are followed, and an Authorization header is dropped on a hop to another origin (ef19f3).
 // Contract: runInSandbox(sourceText, input, opts?) -> Promise<{ok:true, result} | {ok:false, error}>.
 //   opts is either a bare number (legacy timeoutMs, kept for the one internal caller that still uses
 //   it) or {timeoutMs=2000, declaredDestinations=[]}. sourceText must define a top-level function
@@ -265,6 +266,15 @@ const IMPORT_TOKEN = /\bimport\b/;
 // The host half of a routed fetch: the exact list again (a message can come from candidate code as
 // well as from the harness), then the environment's own fetch, with the reply sent back as plain data.
 const MAX_REDIRECTS = 20;
+const FOLLOWED = [301, 302, 303, 307, 308];
+// The headers without Authorization, in the shape they came in: a plain object, or a list of pairs.
+function withoutAuthorization(h) {
+  if (!h) return h;
+  if (Array.isArray(h)) return h.filter((p) => !(Array.isArray(p) && String(p[0]).toLowerCase() === "authorization"));
+  const out = {};
+  for (const k of Object.keys(h)) if (k.toLowerCase() !== "authorization") out[k] = h[k];
+  return out;
+}
 
 async function hostFetch(m, declaredDestinations) {
   if (!m || typeof m.url !== "string" || declaredDestinations.indexOf(m.url) === -1) {
@@ -286,7 +296,8 @@ async function hostFetch(m, declaredDestinations) {
         // a browser hides the next address of a manual redirect, so it cannot be checked: refuse it
         return { kind: "fetch-reply", id: m.id, ok: false, error: "extension-sandbox: a redirect could not be checked against the declared destinations" };
       }
-      const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      // as fetch does, only these statuses are redirects; a 300 or a 304 with a Location reaches the candidate (ef19f3)
+      const location = FOLLOWED.indexOf(res.status) !== -1 ? res.headers.get("location") : null;
       if (location === null || mode === "manual") break;
       if (mode === "error") return { kind: "fetch-reply", id: m.id, ok: false, error: "extension-sandbox: redirected, and redirect is \"error\"" };
       if (hop >= MAX_REDIRECTS) return { kind: "fetch-reply", id: m.id, ok: false, error: "extension-sandbox: too many redirects" };
@@ -300,6 +311,8 @@ async function hostFetch(m, declaredDestinations) {
         if (String(init.method || "GET").toUpperCase() !== "HEAD") init.method = "GET";
         delete init.body;
       }
+      // as fetch does, an Authorization header goes no further than the origin it was set for (ef19f3)
+      if (new URL(next).origin !== new URL(url).origin) init.headers = withoutAuthorization(init.headers);
       try { await res.arrayBuffer(); } catch (e) { void e; }
       url = next;
     }

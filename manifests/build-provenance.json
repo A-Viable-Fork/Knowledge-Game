@@ -1,13 +1,13 @@
 {
   "_purpose": "Build provenance. source_commit and artifact_hash are populated by a future build step, not by hand; they are null until that step exists.",
-  "source_commit": "bac14872af50cb6582e70bca4e84c1262716e97f",
+  "source_commit": "ad56a5202692c87f26b0a3db5e85c3ae6f84ad03",
   "upstream_pin": {
     "repo": "A-Viable-Fork/epistack",
     "commit_hash": "674e7b6220db50552c8e817f06c0f433def9c095",
     "provisional": true
   },
   "build_command": ".github/workflows/ci.yml: no build tooling exists (no bundler, no transpiler); the deployed artifact is the checked-out working tree itself, served as vanilla ESM static files, after every build/check-*.mjs passes and app/fixtures/ is confirmed reproducible by regenerating and diffing against the committed content.",
-  "artifact_hash": "fc8290f1fda7aed6d3867e10bb9bf07e1367dc91c9db7393710f74f31a6b0b6d",
+  "artifact_hash": "fef6b1234eebbc71db5e50e1e21201569e235969c43a56ae166594c6860d858e",
   "artifact_hash_note": "artifact_hash is a sha256 over the sorted JSON of file_hashes, itself a sha256 per file over every file `git ls-files --cached --others --exclude-standard` lists (the deployed tree, since no build step compiles source into output), excluding this manifest itself. Recomputed and compared by build/check-release.mjs.",
   "protocol_identity": "v3",
   "provider_contract": "vendor/api/client-api.mjs",
@@ -92,7 +92,7 @@
     "api/contribute.js": "9bff0c74fdc73171bf7f3e97cfc6e4f4742417ec9f971a8c76598068b94c896c",
     "api/design-contract.js": "83ffe934dc656e0eb74c2cc3e7c374969f7c494e1ac8fa09f34acc41414817b0",
     "api/epistemic-cost.js": "576c585b0f95107b5352a2531484d5e52bfe494aabc52ddb627e3ad20d3a9b19",
-    "api/extension-sandbox.js": "a5150cf526b1ae8651d2f8af886bdd0b69e1323da5d0e14d570afecd502b5c6a",
+    "api/extension-sandbox.js": "c6a31bf091fae7f50cc1f73248dbaf462a82f81f65a08db7417b9fa0fac5203b",
     "api/extension.js": "208d8846c09d4fc046c3def1dd56910f9abb7b1537ce6e2e410d317e0eb03153",
     "api/feed.js": "13f94bc379d863157f25a31193af15801e77288e4fcefd57363cca3404588a0e",
     "api/filter.js": "b70d2031c25e701e76b104b08800f688065d948d444b9ce68753e80c7328dc50",
@@ -168,7 +168,7 @@
     "build/check-sandbox-allowlist.mjs": "9c560cc4d272fcee6a77b1018b0c70a30335c6fe23b7966c073e8a50bfa41d7e",
     "build/check-sandbox-boundary.mjs": "9fb900aa266291c9dc009bed901cfd7538b452323159fb70d552e29d4057f91d",
     "build/check-sandbox-escapes.mjs": "9f7e7994c6f6bd1c87eb94ef4900a4313a80d1e9a2c7597e7258038dbde3ce4f",
-    "build/check-sandbox-redirects.mjs": "26c686b90901369a6552844dbe8818e7730affaf389f0dcbbe060534f734ee1a",
+    "build/check-sandbox-redirects.mjs": "2c5d9eea92f850562dcdf1708c0e98a3978903f6e5a5425b18acda78800c27e7",
     "build/check-sandbox-storage.mjs": "5df8e34644806f82b398c9ce37a959bb22b852e799597acd9d0ca36ed6b3ec4b",
     "build/check-seams.mjs": "5e62ae143906f1a8c482784dae00c776e7afa2844a053e486658327deecd2f48",
     "build/check-skin-presets.mjs": "69bf9a6cbc752ba45dd9f5a6db9bcda5a6e14c2abee4489ad954e8f77600c025",
