@@ -309,7 +309,10 @@ impl Machine {
             self.touched = now;
         }
         if launcher.waiting() {
-            ctx.request_repaint();
+            // most answers come at once; for a late one the screen's resting pace is enough
+            if self.watched.is_some_and(|then| now - then < 1.0) {
+                ctx.request_repaint();
+            }
             return;
         }
         let shown = self.sky.as_ref().is_some_and(|sky| sky.level().iter().any(|&i| sky.stars[i].action.as_ref().is_some_and(|id| launcher.states.contains_key(id))));

@@ -125,10 +125,16 @@ pub fn parse_answer(text: &str) -> Result<String, String> {
 
 #[cfg(unix)]
 pub fn ask(socket: &Path, line: &str) -> Result<String, String> {
+    ask_for(socket, line, Duration::from_secs(3))
+}
+
+/// `ask`, waiting as long as it says: for a question asked on a thread, where a slow desktop's late answer still counts.
+#[cfg(unix)]
+pub fn ask_for(socket: &Path, line: &str, wait: Duration) -> Result<String, String> {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::os::unix::net::UnixStream;
     let mut s = UnixStream::connect(socket).map_err(|e| format!("no launcher at {}: {e}", socket.display()))?;
-    s.set_read_timeout(Some(Duration::from_secs(3))).map_err(|e| e.to_string())?;
+    s.set_read_timeout(Some(wait)).map_err(|e| e.to_string())?;
     s.set_write_timeout(Some(Duration::from_secs(3))).map_err(|e| e.to_string())?;
     s.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
     let mut out = String::new();
@@ -138,6 +144,11 @@ pub fn ask(socket: &Path, line: &str) -> Result<String, String> {
         return Err("incomplete launcher answer or reply over 1 MiB".into());
     }
     Ok(out)
+}
+
+#[cfg(not(unix))]
+pub fn ask_for(_socket: &Path, _line: &str, _wait: Duration) -> Result<String, String> {
+    Err("launching needs a Unix desktop".into())
 }
 
 #[cfg(not(unix))]

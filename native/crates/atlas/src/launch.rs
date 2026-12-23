@@ -7,12 +7,15 @@
 // Invariant: the app starts no process. It sends an id to the launcher, whose window shows its commands and keeps its
 //   prompts [ruling: operator, 2026-12-12]; an id the launcher did not list is never sent.
 
-use atlas_core::launch::{LIST_LINE, Listed, STATE_LINE, ask, launcher_socket, parse_answer, parse_stars, parse_states, run_line};
+use atlas_core::launch::{LIST_LINE, Listed, STATE_LINE, ask, ask_for, launcher_socket, parse_answer, parse_stars, parse_states, run_line};
 use bevy::prelude::*;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
+
+/// A little longer than the launcher gives its own question to the desktop.
+const STATE_WAIT: std::time::Duration = std::time::Duration::from_secs(25);
 
 type States = HashMap<String, Option<bool>>;
 
@@ -53,7 +56,7 @@ impl Launcher {
     pub fn ask_states(&mut self) {
         let Some(socket) = self.socket.clone().filter(|_| self.asked.is_none()) else { return };
         let (tell, hear) = channel();
-        std::thread::spawn(move || tell.send(ask(&socket, STATE_LINE).and_then(|t| parse_states(&t))));
+        std::thread::spawn(move || tell.send(ask_for(&socket, STATE_LINE, STATE_WAIT).and_then(|t| parse_states(&t))));
         self.asked = Some(Mutex::new(hear));
     }
 
