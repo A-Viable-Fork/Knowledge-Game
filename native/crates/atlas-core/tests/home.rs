@@ -167,6 +167,12 @@ fn other_shapes_are_refused() {
     assert_eq!(parse_arrangement(r#"{"schema":"arrangement/1","text":9}"#).unwrap().text, 2);
     let run = parse_arrangement(r#"{"schema":"arrangement/1","run":["x"]}"#).unwrap();
     assert_eq!(run, parse_arrangement(r#"{"schema":"arrangement/1"}"#).unwrap(), "there is no field that adds something to open");
+    let odd = parse_arrangement(r#"{"schema":"arrangement/1","favourites":["barn"],"colours":"dawn","text":-1,"still":"yes"}"#).unwrap();
+    assert_eq!((odd.favourites, odd.colours, odd.text, odd.still), (vec!["barn".to_string()], Colours::Night, 0, false), "an unknown look costs only itself");
+    let hides = LEVELS.replace(r#""covered":["snap-on""#, r#""covered":["undo","snap-on""#).replace(r#",
+    {"id":"undo","action":"undo"}"#, "");
+    let s = Sky::build(&all(), Some(&parse_levels(&hides).unwrap()), Arrangement::default());
+    assert!(s.stars.iter().any(|x| x.action.as_deref() == Some("undo") && x.keep), "no levels file takes Undo away");
     let later = parse_arrangement(r#"{"schema":"arrangement/1","favourites":["barn"],"from_later":[1]}"#).unwrap();
     assert_eq!(later.favourites, ["barn"], "an older version keeps what it knows of a later one's file");
 }

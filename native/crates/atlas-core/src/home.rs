@@ -87,12 +87,12 @@ pub struct Arrangement {
     /// stars the person has had before; any other is marked new
     #[serde(default)]
     pub seen: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known")]
     pub colours: Colours,
     /// 0, 1 or 2: normal, larger, largest
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known")]
     pub text: u8,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known")]
     pub still: bool,
 }
 
@@ -100,6 +100,11 @@ impl Default for Arrangement {
     fn default() -> Self {
         Arrangement { schema: "arrangement/1".into(), order: BTreeMap::new(), favourites: vec![], hidden: vec![], seen: vec![], colours: Colours::Night, text: 0, still: false }
     }
+}
+
+/// A look this version does not know costs that one choice, never the order and favourites beside it.
+fn known<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned + Default>(from: D) -> Result<T, D::Error> {
+    Ok(serde_json::from_value(serde_json::Value::deserialize(from)?).unwrap_or_default())
 }
 
 pub fn parse_arrangement(text: &str) -> Result<Arrangement, String> {
@@ -143,7 +148,7 @@ impl Sky {
             sky.place(place, ROOT, &by_id, &mut placed);
         }
         let covered: HashSet<&str> = levels.iter().flat_map(|l| &l.covered).map(String::as_str).collect();
-        let rest: Vec<&Listed> = rows.iter().filter(|r| !placed.contains(&r.id) && !covered.contains(r.id.as_str())).collect();
+        let rest: Vec<&Listed> = rows.iter().filter(|r| !placed.contains(&r.id) && (r.id == "undo" || !covered.contains(r.id.as_str()))).collect();
         let under = if levels.is_some() && !rest.is_empty() { sky.add(area(MORE, "More", "What has no area of its own yet."), ROOT) } else { ROOT };
         for r in rest {
             let id = if sky.stars.iter().any(|s| s.id == r.id) { format!("action:{}", r.id) } else { r.id.clone() };
