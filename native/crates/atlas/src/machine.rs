@@ -242,10 +242,18 @@ impl Machine {
     }
 
     fn find(&mut self, words: &str) {
+        self.find_step(words, 0);
+    }
+
+    /// `step` 0 goes to the best star for `words`; 1 and -1 to the next or the one before of those it finds.
+    fn find_step(&mut self, words: &str, step: isize) {
         let Some(sky) = &mut self.sky else { return };
         self.finding = None;
-        self.said = match sky.find(words) {
+        let many = sky.matches(words).len();
+        let got = if step == 0 { sky.find(words) } else { sky.find_next(words, step) };
+        self.said = match got {
             Some(i) if sky.is_hidden(i) => "You hid this one.".into(),
+            Some(_) if many > 1 => format!("{many} stars have that in their name. Tab goes to the next, Shift and Tab back."),
             None if !words.trim().is_empty() => "No star has that name.".into(),
             _ => String::new(),
         };
@@ -556,9 +564,15 @@ impl Machine {
     fn below(&mut self, ui: &mut Ui, look: &Look, box_id: egui::Id) -> Option<Do> {
         let mut todo = None;
         if let Some(mut words) = self.words.take() {
+            // Tab and Shift and Tab, taken before the box sees them, go through the stars the words find
+            let mine = ui.memory(|m| m.has_focus(box_id));
+            let next = mine && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab));
+            let back = mine && ui.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab));
             let edit = ui.add(egui::TextEdit::singleline(&mut words).id(box_id).hint_text("Type a name").font(look.font(16.0)).desired_width(f32::INFINITY).margin(vec2(12.0, 8.0)));
             if edit.changed() {
                 self.find(&words);
+            } else if next || back {
+                self.find_step(&words, if back { -1 } else { 1 });
             }
             // Enter or Esc ends the search and leaves the person on the star it found
             if std::mem::take(&mut self.opening) || !edit.lost_focus() {

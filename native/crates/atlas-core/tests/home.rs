@@ -176,3 +176,22 @@ fn other_shapes_are_refused() {
     let later = parse_arrangement(r#"{"schema":"arrangement/1","favourites":["barn"],"from_later":[1]}"#).unwrap();
     assert_eq!(later.favourites, ["barn"], "an older version keeps what it knows of a later one's file");
 }
+
+#[test]
+fn of_two_stars_with_one_name_typing_reaches_both() {
+    // two areas each hold a star called "Barn book" (u3levelsk)
+    let twice = LEVELS.replace(r#"{"id":"undo","action":"undo"}"#, r#"{"id":"undo","action":"undo"},{"id":"barn2","action":"health","name":"Barn book"}"#);
+    let mut s = Sky::build(&all(), Some(&parse_levels(&twice).unwrap()), Arrangement::default());
+    assert_eq!(s.matches("barn").len(), 2);
+    let first = s.find("barn").unwrap();
+    let second = s.find_next("barn", 1).unwrap();
+    assert!(first != second && s.stars[first].name == s.stars[second].name, "the next one is the other Barn book");
+    assert_eq!(s.current(), Some(second), "and the person is on it");
+    assert_eq!(s.find_next("barn", 1), Some(first), "going round");
+    assert_eq!(s.find_next("barn", -1), Some(second), "and back");
+    assert_eq!(s.find("barn"), Some(first), "typing again starts from the best");
+    assert!(s.find_next("no such star", 1).is_none() && s.find_next("  ", 1).is_none());
+    // from a star the words do not find, the next is the best
+    s.find("copy");
+    assert_eq!(s.find_next("barn", 1), Some(first));
+}

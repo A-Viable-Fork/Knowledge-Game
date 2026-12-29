@@ -318,23 +318,49 @@ impl Sky {
         }
     }
 
-    /// Go to the star whose name holds `words`, best where it starts with them; hidden ones count too.
-    pub fn find(&mut self, words: &str) -> Option<usize> {
+    /// Every star whose name holds `words`, best first: where the name starts with them, then where one of its words
+    /// does, then anywhere; stars that rank alike keep the list's order. Hidden ones count too.
+    pub fn matches(&self, words: &str) -> Vec<usize> {
         let words = words.trim().to_lowercase();
         if words.is_empty() {
-            return None;
+            return Vec::new();
         }
         let rank = |s: &Star| {
             let name = s.name.to_lowercase();
             let at = name.find(&words)?;
             Some(if at == 0 { 0 } else if name[..at].ends_with(' ') { 1 } else { 2 })
         };
-        let star = (2..self.stars.len()).filter_map(|i| Some((rank(&self.stars[i])?, i))).min()?.1;
+        let mut found: Vec<(u8, usize)> = (2..self.stars.len()).filter_map(|i| Some((rank(&self.stars[i])?, i))).collect();
+        found.sort();
+        found.into_iter().map(|(_, i)| i).collect()
+    }
+
+    /// Go to the star whose name holds `words`, best where it starts with them; hidden ones count too.
+    pub fn find(&mut self, words: &str) -> Option<usize> {
+        let star = *self.matches(words).first()?;
+        Some(self.land(star))
+    }
+
+    /// Of the stars `words` finds, go to the one after the star the person is on (`step` 1) or before it (-1), going
+    /// round; so of two stars with the same name the second can be reached too. From a star it does not find, the best.
+    pub fn find_next(&mut self, words: &str, step: isize) -> Option<usize> {
+        let all = self.matches(words);
+        let first = *all.first()?;
+        let here = self.current().and_then(|c| all.iter().position(|&i| i == c));
+        let star = match here {
+            Some(k) => all[(k as isize + step).rem_euclid(all.len() as isize) as usize],
+            None => first,
+        };
+        Some(self.land(star))
+    }
+
+    /// Stand on `star`, in its own level.
+    fn land(&mut self, star: usize) -> usize {
         self.at = self.stars[star].parent;
         // a hidden star, or one in a hidden area, shows only while arranging
         self.arranging |= self.is_hidden(star) || self.is_hidden(self.at) || self.is_hidden(self.stars[self.at].parent);
         self.select(star);
-        Some(star)
+        star
     }
 
     pub fn shift(&mut self, step: isize) -> &'static str {
